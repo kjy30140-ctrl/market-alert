@@ -1,5 +1,5 @@
 {
- "version": 10,
+ "version": 11,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -22,16 +22,22 @@
   ],
   "10": [
    "텔레그램 알림은 관심종목만 보냅니다. 화면에서 전체 종목을 보고 있어도 나머지 종목은 보내지 않습니다."
+  ],
+  "11": [
+   "종목을 검색하면 어떤 테마에 들어 있는지와 그 이유가 나옵니다. 텔레그램 답에도 테마가 나옵니다.",
+   "관심종목 탭을 테마별로 묶어 보여줍니다.",
+   "관심종목의 테마를 직접 입력할 수 있습니다. 같은 이름의 테마가 있으면 그 묶음에 들어갑니다.",
+   "예측 결과의 \"오늘의 변화\" 칸을 없앴습니다."
   ]
  },
  "files": {
-  "app.py": "d5e1dcd22ef8d844c563fafe29ef57b5a1c68563fed8136952b6b4ba3b51f45a",
-  "data.py": "b7a759b5ed015c93f5978d42cabf715df4a85886678da21b6eb0afc10c025621",
+  "app.py": "2d3b40244462ff6c08df683f9368f2069294f059cfb3352f9da201b8ce0ed186",
+  "data.py": "afbd6c6080ae893c0c7243822b5921030de996e5dbabf17b2be3a44f6b8d10c6",
   "engine.py": "a80c81a807517b1454e77948d4c29f8b1b803cb2b44b00c7a21850259a382545",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "f9d3e92c2bad973eae734d72fef84023a759dfa93db82322797e3606457ec6d9",
-  "사용법.txt": "816f78fd55bc9b33018b517c15d7c3cf27d7c26667c5753e67ed50ebae5c5161"
+  "screen.html": "a44ae4a1515c9337a9e04129be80bca5b182992ae96c7d9f14f7247a6c2f303c",
+  "사용법.txt": "1615e27bfc923bab03e97410ddaf8af99770aa4bd8167a0925534e2679b8130b"
  }
 }

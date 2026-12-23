@@ -158,6 +158,29 @@ def history(L, day, cache_dir, progress, workers=12):
     return H
 
 
+# ------------------------------------------------------------- 테마 (네이버 증권 분류)
+def themes(workers=4):
+    """[[테마, {종목코드: 편입 이유}]]"""
+    url = "https://m.stock.naver.com/api/stocks/theme%s?page=%d&pageSize=100"
+    def pages(path, key):
+        out, p = [], 1
+        while True:
+            x = json.loads(get(url % (path, p)))
+            out.append(x)
+            if p * 100 >= x["totalCount"] or not x[key]:
+                return out
+            p += 1
+    names = {g["no"]: g["name"].strip() for x in pages("", "groups") for g in x["groups"]}
+    def one(no):
+        m = {}
+        for x in pages("/%s" % no, "stocks"):
+            why = x.get("themeItemInfoMap") or {}
+            m.update({s["itemCode"]: (why.get(s["itemCode"]) or "").strip() for s in x["stocks"]})
+        return m
+    with ThreadPoolExecutor(workers) as ex:
+        return [[n, m] for n, m in zip(names.values(), ex.map(one, names)) if m]
+
+
 # ------------------------------------------------------------- 거래소 공시 (코스콤 제공, 네이버 증권 경유)
 MARKET = re.compile(r"투자주의\]|투자(경고|위험)종목|단기과열종목|매매거래정지\s*예고|정지\s*및\s*재개")
 

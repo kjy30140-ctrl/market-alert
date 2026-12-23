@@ -14,7 +14,7 @@ import update as U
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[])
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
 
 TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
@@ -190,7 +190,7 @@ class Bot(threading.Thread):
         if not m.eng or not m.ix:
             return "자료를 준비하고 있습니다. 잠시 뒤 다시 보내 주세요."
         if text.lstrip("/") in ("목록", "관심종목"):
-            L = [self.show(x) for c in list(m.conf["watch"]) for x in m.lookup(c)[:1]]
+            L = [("■ %s\n\n" % g if m.themes.ready or g != "테마 없음" else "") + "\n\n".join(self.show(x) for c in cs for x in m.lookup(c)[:1]) for g, cs in m.themes.group(m.conf["watch"])]
             return "\n\n".join(L) or "관심종목이 없습니다. \"추가 종목명\"으로 넣을 수 있습니다."
         cmd, word = (w[0], w[1]) if len(w) == 2 and w[0] in ("추가", "빼기", "삭제", "자세히") else ("", text.lstrip("/"))
         hit = m.search(word)
@@ -207,6 +207,11 @@ class Bot(threading.Thread):
 
     def show(self, x, full=False):
         out = ["%s (%s) %s원 %+.2f%%" % (x["name"], x["code"], format(x["px"], ","), x["chg"])]
+        t = [n for n, _ in x["themes"]]
+        if t:
+            out.append("테마: " + ", ".join(t if full else t[:6]) + (" 외 %d개" % (len(t) - 6) if len(t) > 6 and not full else ""))
+        elif self.m.themes.ready:
+            out.append("테마: 없음")
         if x["now"] is None:
             out.append("이미 지정된 상태: 거래소 공시를 받지 못해 확인하지 못했습니다")
         else:
@@ -238,10 +243,10 @@ class Monitor(threading.Thread):
         self.pool = ThreadPoolExecutor(12)
         self.eng, self.L, self.live, self.ix = None, {}, {}, {}
         self.alerts, self.now = {}, {}          # 시장경보 표시(하루 한 번 받음), 관심종목의 이미 지정된 상태
-        self.rows, self.log = [], []
+        self.rows = []
         self.st = dict(phase="시작하는 중", done=0, total=0, error="", market="", day="", time="", notice=0)
         self.sent, self.tg_err, self.scope = {}, "", conf["scope"]
-        self.quiet = False
+        self.quiet, self.themes = False, Themes(conf)
         self.closed = ("", {})                  # 정규장 마감 직후의 가격 (날짜, 종목별 값)
         self.wake = threading.Event()
 
@@ -448,8 +453,6 @@ class Monitor(threading.Thread):
             if K.HIT in (v, self.sent.get(k)) or lvl[v] > lvl.get(self.sent.get(k), 0):
                 self.sent[k] = v
         t = D.now().strftime("%H:%M")
-        with self.lock:
-            self.log = ([dict(t=t, s=s, name=r["name"], kind=r["kind"], px=r["px"], target=r["target"]) for s, r in new if s in (K.HIT, K.HIGH, "벗어남")] + self.log)[:200]
         ok = lambda r: r["code"] in w               # 전체 종목을 보고 있어도 텔레그램은 관심종목만
         price = lambda r: "%s원%s" % (format(r["px"], ","), ", 기준가 %s원" % format(r["target"], ",") if r["target"] else "")
         prob = lambda r: ", 예상 확률 %d%%" % r["prob"] if r.get("prob") is not None else ""
@@ -528,7 +531,7 @@ class Monitor(threading.Thread):
             now = self.designated(eng, c)
             rs = [self.row(c, i, r) for r in eng.evaluate(c, dict(i, _L=self.L), lv, self.ix, full=True)]
             out.append(dict(code=c, name=i["name"], px=i["px"], chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0,
-                            now=now, rows=rs, watch=c in self.conf["watch"], top=c in eng.top))
+                            now=now, themes=self.themes.get(c), rows=rs, watch=c in self.conf["watch"], top=c in eng.top))
         return out
 
 
@@ -562,6 +565,103 @@ class Updater(threading.Thread):
             return True
         except Exception as e:
             self.msg = "업데이트를 확인하지 못했습니다 (%s). 지금 버전으로 계속 씁니다." % type(e).__name__
+
+
+class Themes(threading.Thread):
+    """네이버 증권 테마 분류. 일주일에 한 번 받아 저장해 둔다"""
+    PATH = os.path.join(CACHE, "themes.json")
+    WIDE = re.compile("지수|대표주|S7")          # 업종을 가리지 않는 묶음. 다른 테마가 있으면 묶는 기준으로 쓰지 않는다
+
+    def __init__(self, conf):
+        super().__init__(daemon=True)
+        self.conf = conf                        # conf["my_theme"]: 종목코드 -> 직접 입력한 테마
+        self.of, self.size, self.ready = {}, {}, False      # of: 종목코드 -> [(테마, 이유)] 좁은 테마부터
+        self.last = (None, None)
+
+    def run(self):
+        at = 0
+        try:
+            x = json.loads(U.read(self.PATH))
+            at = x["at"]
+            self.load(x["themes"])
+        except (OSError, ValueError, KeyError):
+            pass
+        while True:
+            if time.time() - at > 7 * 86400:
+                try:
+                    t = D.themes()
+                    at = time.time()
+                    self.load(t)
+                    os.makedirs(CACHE, exist_ok=True)
+                    with open(self.PATH, "w", encoding="utf-8") as f:
+                        json.dump(dict(at=at, themes=t), f, ensure_ascii=False)
+                except Exception as e:
+                    print("테마를 받지 못했습니다:", type(e).__name__)
+            time.sleep(1800)
+
+    def load(self, t):
+        of = {}
+        for n, m in sorted(t, key=lambda x: len(x[1])):
+            for c, why in m.items():
+                of.setdefault(c, []).append((n, why))
+        self.size, self.of, self.ready, self.last = {n: len(m) for n, m in t}, of, True, (None, None)
+
+    def get(self, c):
+        auto = self.of.get(c) or self.of.get(c[:5] + "0") or []      # 종류주식은 보통주의 테마
+        my = self.conf["my_theme"].get(c)
+        if not my:
+            return auto
+        my = self.match(my, [n for n, _ in auto])
+        return [(my, dict(auto).get(my) or "직접 입력한 테마")] + [a for a in auto if a[0] != my]
+
+    def match(self, word, own=()):
+        """입력한 이름과 같은 테마가 있으면 그 이름. 띄어쓰기·대소문자는 무시하고, 괄호 앞부분만 같아도 같은 것으로 본다"""
+        k = lambda t: re.sub(r"\s", "", t).lower()
+        base = lambda t: k(re.sub(r"\(.*?\)", "", t))
+        w = k(word)
+        same = [t for t in self.size if k(t) == w] or [t for t in self.size if base(t) == w]
+        if len(same) > 1:                       # "보안주"처럼 여럿이면 그 종목이 든 테마, 없으면 관심종목이 가장 많이 든 테마
+            used = [n for c in self.conf["watch"] for n, _ in self.of.get(c) or self.of.get(c[:5] + "0") or []]
+            same = [t for t in same if t in own][:1] or sorted((t for t in same if t in used), key=lambda t: -used.count(t))[:1]
+        if same:
+            return same[0]
+        mine = [t for t in self.conf["my_theme"].values() if k(t) == w]      # 내가 만든 테마끼리는 먼저 쓴 표기로
+        return mine[0] if mine else word
+
+    def set(self, code, word):
+        word = re.sub(r"\s+", " ", word).strip()[:30]
+        my = dict(self.conf["my_theme"])
+        my.pop(code, None)
+        if word:
+            my[code] = word
+        self.conf["my_theme"] = my
+        save_conf(self.conf)
+        self.last = (None, None)
+
+    def group(self, codes):
+        """관심종목을 테마별로 묶는다: 가장 많이 겹치는 테마부터, 같으면 좁은 테마부터. 종목은 한 번만 나온다"""
+        key = tuple(codes)
+        if self.last[0] == key:
+            return self.last[1]
+        names = {}
+        for c in codes:
+            n = [t for t, _ in self.get(c)][:1 if self.conf["my_theme"].get(c) else None]
+            names[c] = [t for t in n if not self.WIDE.search(t)] or n
+        left, out = list(codes), []
+        while left:
+            count = {}
+            for c in left:
+                for t in names[c]:
+                    count.setdefault(t, []).append(c)
+            if not count:
+                out.append(("테마 없음", left))
+                break
+            t = min(count, key=lambda t: (-len(count[t]), self.size.get(t, 0), t))
+            out.append((t, count[t]))
+            left = [c for c in left if c not in count[t]]
+        if self.ready:
+            self.last = (key, out)
+        return out
 
 
 class Notices(threading.Thread):
@@ -648,11 +748,14 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             c = m.conf
             with m.lock:
-                return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
+                return self.reply(dict(st=m.st, rows=m.rows, total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
                                        conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"], prob=c["prob"],
                                                  **{k: c[k] for k in TG}, scope=c["scope"],
-                                                 watch=[m.brief(x) for x in c["watch"]])))
+                                                 watch=[dict(m.brief(x), group=g, my=c["my_theme"].get(x, ""), themes=[t for t, _ in m.themes.get(x)]) for g, L in m.themes.group(c["watch"]) for x in L],
+                                                 themes_ready=m.themes.ready)))
+        if u.path == "/api/themes":
+            return self.reply(sorted(set(m.themes.size) | set(m.conf["my_theme"].values())))
         if u.path == "/api/log":
             try:
                 t = U.read(os.path.join(CACHE, "log.txt"))[-30000:].decode("utf-8", "ignore")
@@ -700,6 +803,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(dict(ok=True))
         if self.path == "/api/watch":
             m.set_watch(p.get("code"), bool(p.get("on")))
+            return self.reply(dict(ok=True))
+        if self.path == "/api/theme":
+            if re.fullmatch(r"[0-9A-Z]{6}", str(p.get("code"))):
+                m.themes.set(p["code"], str(p.get("name") or ""))
             return self.reply(dict(ok=True))
         if self.path == "/api/chat":
             if not m.conf["token"]:
@@ -761,6 +868,7 @@ def main():
     Handler.mon, Handler.upd = Monitor(load_conf()), Updater()
     Handler.upd.start()
     Handler.mon.start()
+    Handler.mon.themes.start()
     Bot(Handler.mon).start()
     Notices(Handler.mon).start()
     print("시장경보 예측기가 켜졌습니다:", url)
