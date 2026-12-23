@@ -14,7 +14,7 @@ import update as U
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[], kinds=["경고", "정지", "과열"])
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[])
 
 TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
@@ -450,7 +450,7 @@ class Monitor(threading.Thread):
         t = D.now().strftime("%H:%M")
         with self.lock:
             self.log = ([dict(t=t, s=s, name=r["name"], kind=r["kind"], px=r["px"], target=r["target"]) for s, r in new if s in (K.HIT, K.HIGH, "벗어남")] + self.log)[:200]
-        ok = lambda r: r["code"] in w or (self.scope == "all" and r["group"] in self.conf["kinds"])
+        ok = lambda r: r["code"] in w               # 전체 종목을 보고 있어도 텔레그램은 관심종목만
         price = lambda r: "%s원%s" % (format(r["px"], ","), ", 기준가 %s원" % format(r["target"], ",") if r["target"] else "")
         prob = lambda r: ", 예상 확률 %d%%" % r["prob"] if r.get("prob") is not None else ""
         c, today = self.conf, day == D.now().strftime("%Y%m%d")
@@ -651,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
                                        conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"], prob=c["prob"],
-                                                 **{k: c[k] for k in TG}, kinds=c["kinds"], scope=c["scope"],
+                                                 **{k: c[k] for k in TG}, scope=c["scope"],
                                                  watch=[m.brief(x) for x in c["watch"]])))
         if u.path == "/api/log":
             try:
@@ -696,8 +696,6 @@ class Handler(BaseHTTPRequestHandler):
             if p.get("scope") in ("watch", "all") and p["scope"] != c["scope"]:
                 c["scope"] = p["scope"]
                 m.wake.set()
-            if isinstance(p.get("kinds"), list):
-                c["kinds"] = [x for x in p["kinds"] if x in ("경고", "정지", "과열", "주의")]
             save_conf(c)
             return self.reply(dict(ok=True))
         if self.path == "/api/watch":
