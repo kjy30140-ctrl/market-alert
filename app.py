@@ -14,7 +14,7 @@ import update as U
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, scope="watch", watch=[], kinds=["경고", "정지", "과열"])
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[], kinds=["경고", "정지", "과열"])
 
 TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
@@ -28,6 +28,9 @@ def load_conf():
         pass
     if not re.fullmatch(r"-?\d+", str(c["chat"])):       # 텔레그램 아이디(@이름)로는 보낼 수 없다
         c["chat"] = c["chat_name"] = ""
+    if c["prob"] not in range(10, 100, 10):
+        c["prob"] = DEFAULT["prob"]
+    K.MIN_PROB = c["prob"]
     return c
 
 
@@ -238,6 +241,7 @@ class Monitor(threading.Thread):
         self.rows, self.log = [], []
         self.st = dict(phase="시작하는 중", done=0, total=0, error="", market="", day="", time="", notice=0)
         self.sent, self.tg_err, self.scope = {}, "", conf["scope"]
+        self.quiet = False
         self.closed = ("", {})                  # 정규장 마감 직후의 가격 (날짜, 종목별 값)
         self.wake = threading.Event()
 
@@ -428,6 +432,7 @@ class Monitor(threading.Thread):
             else:
                 continue
             old = self.sent.get(k)
+            old = K.HIGH if old == "가능성 높음" else old      # 버전 7까지의 이름
             if lvl[r["status"]] > lvl.get(old, 0):
                 new.append((r["status"], r))
         for k, v in list(self.sent.items()):
@@ -461,7 +466,8 @@ class Monitor(threading.Thread):
             if c["tg_close"]:
                 L = ["%s %s\n  종가 %s" % (r["name"], r["kind"], price(r)) for r in mine if r["status"] == K.HIT]
                 msg = "[마감 알림] 15:30 종가로 공개 요건을 모두 채운 관심종목\n" + ("\n".join(L) + "\n아직 거래소 공시가 나온 것은 아닙니다." if L else "없음")
-        if not msg and c["tg_live"]:
+        quiet, self.quiet = self.quiet, False
+        if not msg and c["tg_live"] and not quiet:
             L = ["[%s] %s %s\n  현재 %s%s" % (s, r["name"], r["kind"], price(r), prob(r)) for s, r in new
                  if ok(r) and (s in (K.HIT, K.HIGH, "벗어남") or c["tg_low"])]
             if L:
@@ -644,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             with m.lock:
                 return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
-                                       conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"],
+                                       conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"], prob=c["prob"],
                                                  **{k: c[k] for k in TG}, kinds=c["kinds"], scope=c["scope"],
                                                  watch=[m.brief(x) for x in c["watch"]])))
         if u.path == "/api/log":
@@ -683,6 +689,10 @@ class Handler(BaseHTTPRequestHandler):
             for k in TG:
                 if k in p:
                     c[k] = bool(p[k])
+            if p.get("prob") in range(10, 100, 10) and p["prob"] != c["prob"]:
+                c["prob"] = K.MIN_PROB = p["prob"]
+                m.quiet = True                  # 기준을 바꿔서 새로 보이는 것은 실시간 알림을 보내지 않는다
+                m.wake.set()
             if p.get("scope") in ("watch", "all") and p["scope"] != c["scope"]:
                 c["scope"] = p["scope"]
                 m.wake.set()

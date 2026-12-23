@@ -8,7 +8,9 @@
 import math
 
 EPS = 1e-9
-HIT, NEAR, HIGH, MAYBE, LOW, NO = "해당", "근접", "가능성 높음", "가능성 있음", "가능성 낮음", "미해당"
+HIT, NEAR, HIGH, MAYBE, LOW, NO = "해당", "근접", "가능성", "가능성 있음", "가능성 낮음", "미해당"
+
+MIN_PROB = 80       # 예상 확률이 이 값(%) 이상이면 화면과 알림에 나온다. 화면에서 고른다
 
 
 def tick(p):
@@ -93,7 +95,7 @@ def R(kind, status, target=None, why="", sure=True, need=None, prob=None):
 def by_prob(r, p):
     """거래소만 아는 계좌 요건이 남은 결과에 예상 확률을 붙인다"""
     r["prob"], r["sure"] = round(p * 100), False
-    r["status"] = HIGH if p >= .7 else MAYBE if p >= .2 else LOW
+    r["status"] = HIGH if r["prob"] >= MIN_PROB else MAYBE if p >= .2 else LOW
     return r
 
 

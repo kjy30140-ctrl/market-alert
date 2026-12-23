@@ -30,6 +30,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:8px;pa
 .st{padding:2px 0}.now{margin:10px 0}
 #news{margin:0 0 12px}#news ul{margin:6px 0 0;padding-left:20px}
 .tgl{display:grid;gap:6px;margin:0 0 10px 24px}.tgl small{color:var(--sub)}.tgl label:has(input:disabled){opacity:.5}
+select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 progress{width:100%;height:8px}
 </style></head><body><main>
 <header><h1>시장경보 예측기</h1><span id="st" role="status">연결 중</span><button id="snd">소리 켜기</button><button id="quit">프로그램 끄기</button></header>
@@ -44,8 +45,9 @@ progress{width:100%;height:8px}
 <section id="res"><h2>지금 가격으로 마감하면 새로 지정될 수 있는 종목</h2>
 <div class="tabs" id="scope"><button data-s="watch">관심종목만</button><button data-s="all">전체 종목</button></div>
 <div class="tabs" id="tabs"></div>
+<p><label>예상 확률 <select id="pr"></select> 이상만 보기</label> <span class="sub">텔레그램 알림에도 똑같이 적용됩니다</span></p>
 <div class="wrap"><table><thead><tr><th>종목</th><th>예측</th><th>새로 지정될 구분</th><th class="n">현재가</th><th class="n">기준가</th><th class="n">남은 폭</th><th>계산 내용</th></tr></thead><tbody id="tb"></tbody></table></div>
-<p class="sub">이 표는 모두 예측입니다. 이미 지정된 상태는 관심종목 탭이나 검색 결과에서 볼 수 있습니다. 공개 요건을 모두 채운 "해당"과 예상 확률 70% 이상인 "가능성 높음"만 보여줍니다. 기준가는 정규장 종가가 이 가격 이상이면 요건을 채우는 값입니다. 퍼센트가 붙은 줄은 거래소만 아는 계좌 관여율이 필요한 유형이라, 최근 4개월의 실제 지정 이력으로 계산한 예상 확률입니다. 거래량이 쌓이면서 마감까지 바뀝니다.</p>
+<p class="sub">이 표는 모두 예측입니다. 이미 지정된 상태는 관심종목 탭이나 검색 결과에서 볼 수 있습니다. 공개 요건을 모두 채운 "해당"과 예상 확률 <span class="pb"></span>% 이상인 "가능성"만 보여줍니다. 기준가는 정규장 종가가 이 가격 이상이면 요건을 채우는 값입니다. 퍼센트가 붙은 줄은 거래소만 아는 계좌 관여율이 필요한 유형이라, 최근 4개월의 실제 지정 이력으로 계산한 예상 확률입니다. 거래량이 쌓이면서 마감까지 바뀝니다.</p>
 <h2>오늘의 변화</h2><div id="log" class="stock"></div>
 <details id="setbox"><summary>텔레그램·알림 설정</summary>
 <ol class="sub"><li>텔레그램에서 @BotFather 를 열고 /newbot 으로 봇을 만들어 토큰을 받습니다.</li><li>아래에 토큰을 넣고 "텔레그램 연결"을 누릅니다.</li><li>화면에 나온 봇에게 핸드폰에서 아무 말이나 보내면 자동으로 연결됩니다.</li><li>연결되면 봇에게 종목명을 보내 바로 확인할 수 있습니다. "도움말"을 보내면 쓸 수 있는 말이 나옵니다.</li></ol>
@@ -55,11 +57,11 @@ progress{width:100%;height:8px}
 <p><label class="f" for="iv">갱신 간격(초)</label><input type="number" id="iv" min="20" max="600"><label class="f" for="nr">근접 기준(%)</label><input type="number" id="nr" min="1" max="20"></p>
 <p><span class="sub">전체 종목 보기일 때 실시간으로 알릴 구분:</span><span id="kinds"></span></p>
 <p><label><input type="checkbox" id="tg_on"> <b>텔레그램 알림 사용</b></label></p>
-<div class="tgl"><label><input type="checkbox" id="tg_1520"> 15:20 알림 <small>관심종목 중 그때 가격으로 "해당"이거나 예상 확률 70% 이상인 것</small></label>
+<div class="tgl"><label><input type="checkbox" id="tg_1520"> 15:20 알림 <small>관심종목 중 그때 가격으로 "해당"이거나 예상 확률 <span class="pb"></span>% 이상인 것</small></label>
 <label><input type="checkbox" id="tg_close"> 15:30 마감 알림 <small>관심종목 중 확정된 종가로 "해당"인 것 (거래소 공시 전)</small></label>
 <label><input type="checkbox" id="tg_notice"> 거래소 공시 알림 <small>관심종목에 지정·예고·해제·취소·거래정지 공시가 뜨면 시간에 관계없이 바로</small></label>
-<label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 70% 이상이 되거나 벗어날 때마다</small></label>
-<label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 확률 20~70%도 포함 <small>관심종목만</small></label></div>
+<label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 <span class="pb"></span>% 이상이 되거나 벗어날 때마다</small></label>
+<label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 더 낮은 확률(20% 이상)도 포함 <small>관심종목만</small></label></div>
 <p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
 <p class="sub">토큰은 이 PC의 settings.json 에만 저장됩니다. 이 파일은 다른 사람에게 보내지 마세요.</p></details>
 <p class="sub" id="ver"><span id="vr"></span> <button type="button" id="up">지금 업데이트 확인</button> <a href="/api/log" target="_blank">오류 기록 보기</a></p></section>
@@ -70,8 +72,8 @@ const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_low"],tgd=()=>{
 let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
-const strong=r=>r.status==="해당"||r.status==="가능성 높음";
-const cls=s=>({"해당":"s0","근접":"s1","가능성 높음":"s0","가능성 있음":"s2"}[s]||"s3");
+const strong=r=>r.status==="해당"||r.prob!=null&&r.prob>=S.conf.prob;
+const cls=s=>({"해당":"s0","근접":"s1","가능성":"s0","가능성 있음":"s2"}[s]||"s3");
 function line(r,stock){const tr=el("tr");if(!stock){const n=el("td","nm",r.name+" ");n.append(el("small","",r.code));tr.append(n)}
  const s=el("td");s.append(el("span","tag "+cls(r.status),r.status+(r.prob==null?"":" "+r.prob+"%")));tr.append(s,el("td","",r.kind));
  if(!stock){const p=el("td","n",W(r.px)+" ");p.append(el("span",r.chg>0?"up":r.chg<0?"dn":"",(r.chg>0?"+":"")+r.chg+"%"));tr.append(p)}
@@ -86,6 +88,7 @@ function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.rel
  if(N){const t=el("div","top"),z=el("button","","닫기");z.onclick=async()=>{await post("/api/seen");load()};t.append(el("b","","버전 "+N.version+" 업데이트 완료"),z);nw.append(t);if(N.items.length){const l=el("ul");l.append(...N.items.map(x=>el("li","",x)));nw.append(l)}}
  tgs();const s=S.st,run=s.phase==="감시 중",mk={OPEN:"장중",CLOSE:"장 마감",PREOPEN:"개장 전"}[s.market]||s.market;
  $("st").textContent=run?`${mk} · ${s.time} 갱신 · ${W(S.total)}종목`:s.phase+(s.total?` ${s.done}/${s.total}`:"");
+ $("pr").value=S.conf.prob;for(const e of document.querySelectorAll(".pb"))e.textContent=S.conf.prob;
  const only=S.conf.scope==="watch";
  for(const b of $("scope").children){b.setAttribute("aria-pressed",b.dataset.s===S.conf.scope);b.onclick=async()=>{await post("/api/conf",{scope:b.dataset.s});load()}}
  const WL=S.conf.watch;for(const b of $("nav").children){b.setAttribute("aria-pressed",b.dataset.p===page);if(b.dataset.p==="fav")b.textContent="관심종목 "+WL.length}
@@ -123,6 +126,7 @@ function tgs(){const t=S.tg,c=S.conf,d=$("tgs");d.className="";
  else if(c.chat)d.replaceChildren(el("span","tag s2","연결됨")," 봇 ",a,c.chat_name?" · 받는 대화: "+c.chat_name:"");
  else d.replaceChildren("아직 연결되지 않았습니다. \"텔레그램 연결\"을 누르고 ",a," 봇에게 아무 말이나 보내세요.")}
 let qt=0;$("quit").onclick=async()=>{const b=$("quit");if(!qt){b.textContent="한 번 더 누르면 꺼집니다";qt=setTimeout(()=>{qt=0;b.textContent="프로그램 끄기"},4000);return}clearTimeout(qt);qt=0;b.textContent="프로그램 끄기";await post("/api/quit").catch(()=>{});setTimeout(load,1000)};
+for(let i=10;i<100;i+=10)$("pr").append(new Option(i+"%",i));$("pr").onchange=async()=>{const v=+$("pr").value;S.conf.prob=v;draw();await post("/api/conf",{prob:v});setTimeout(load,2500);if($("q").value.trim())find()};
 $("up").onclick=async()=>{await post("/api/update");load()};
 for(const k of TG)$(k).onchange=async()=>{tgd();if(await save())$("fm").textContent="저장했습니다"};
 $("ts").onclick=async()=>{if(!await save())return;const r=await post("/api/test");$("fm").textContent=r.ok?"텔레그램을 확인하세요":"실패: "+r.error};

@@ -1,5 +1,5 @@
 {
- "version": 7,
+ "version": 8,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -12,16 +12,19 @@
    "실행.bat을 다음에 켤 때부터 검은 창 없이 뒤에서 돌아갑니다. 끌 때는 오른쪽 위 '프로그램 끄기'를 누르세요.",
    "16시 이후 애프터마켓 가격이 섞이지 않게 15:30 정규장 종가로만 계산합니다.",
    "버전 표시를 예측 결과 맨 아래로 옮겼습니다."
+  ],
+  "8": [
+   "예상 확률 기준을 80%로 올리고, 예측 결과에서 10%부터 90%까지 고를 수 있게 했습니다. 텔레그램 알림에도 똑같이 적용됩니다."
   ]
  },
  "files": {
-  "app.py": "effcc4a106b5b6f59979d12f179be966f5e5d89ff6d62126e033c68dbd182a92",
+  "app.py": "3c5130f57b5777ea0c21029bde5ebb89aaa194dd15a463c42f268bca74691184",
   "data.py": "b7a759b5ed015c93f5978d42cabf715df4a85886678da21b6eb0afc10c025621",
   "engine.py": "a80c81a807517b1454e77948d4c29f8b1b803cb2b44b00c7a21850259a382545",
-  "rules.py": "d3bf1eaf1b74e1b23f62addaf78b7e99b9d8659e915d176f0139e7cc92508ea1",
+  "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "b67a0283b1bbba66751677a062dcbee32ea33c5c0bd62410504b6a3dd53a1b3f",
   "run.py": "05760979c34041ec5f2ed41549d52534ee5e920df2ae7689d0581a2f80cdad2b",
-  "screen.html": "33a1fc97a57f4ab4abd1a10d95df73dbc254a263b1b053aae4258899bf29369d",
-  "사용법.txt": "3210af8269e61ee38676d5e8e1d64ae3574fa61121866c3b8c69e3bc2287b075"
+  "screen.html": "50f0642764bd4c1991b278e1795cfce75cf2cbbd977e03c15fe3d5f264f0d1ad",
+  "사용법.txt": "6b444adefd46d2dccd59fcf0c82b03d3c178483ae7e78d5a1c77f3df788d7ed3"
  }
 }
