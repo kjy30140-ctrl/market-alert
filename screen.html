@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>시장경보 예측기</title>
+<style>
+:root{--bg:#f4f5f3;--card:#fff;--ink:#1c2321;--sub:#5f6b67;--line:#dde1de;--hit:#b3261e;--hitbg:#fbeae8;--near:#8a5a00;--nearbg:#fdf2dc;--may:#3d5a80;--maybg:#e8eef6;--up:#c62828;--dn:#1c5fb8;--btn:#1f3d36;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#151918;--card:#1e2422;--ink:#e8ecea;--sub:#9aa6a1;--line:#323a37;--hit:#ff9b92;--hitbg:#46211e;--near:#f3c670;--nearbg:#40310f;--may:#a9c5ea;--maybg:#233247;--up:#ff8a80;--dn:#82b1ff;--btn:#cfe3db;--btnink:#14211d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin-bottom:14px}h1{font-size:21px;margin:0}
+#st{color:var(--sub);flex:1}h2{font-size:16px;margin:26px 0 8px}
+.warn{background:var(--nearbg);color:var(--near);padding:9px 12px;border-radius:6px;margin:8px 0}
+input,button,select{font:inherit;color:inherit}input[type=text],input[type=password],input[type=number]{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}button[hidden]{display:none}button.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--may);outline-offset:1px}
+#q{width:100%;font-size:17px;padding:12px 14px}
+.stock{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-top:10px}
+.stock .top{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.stock .top b{font-size:17px}.stock .top button{margin-left:auto}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:9px 16px;font-size:16px;color:var(--sub)}
+nav button[aria-pressed=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--btn)}.lk{background:none;border:0;padding:0;font-weight:700;text-decoration:underline;text-underline-offset:3px}#fb td{vertical-align:middle}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.tabs button[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;color:var(--sub);font-weight:400;font-size:13px;white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nm{white-space:nowrap;font-weight:700}.nm small,.why{color:var(--sub);font-weight:400;font-size:13px}.why{min-width:220px}
+.tag{display:inline-block;white-space:nowrap;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:700}
+.s0{background:var(--hitbg);color:var(--hit)}.s1{background:var(--nearbg);color:var(--near)}.s2{background:var(--maybg);color:var(--may)}.s3{color:var(--sub);border:1px solid var(--line);font-weight:400}
+.up{color:var(--up)}.dn{color:var(--dn)}.sub{color:var(--sub);font-size:13px}.empty{padding:22px;color:var(--sub);text-align:center}
+#log div{padding:3px 0}form p{margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}form .f{width:130px;color:var(--sub)}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:10px}summary{cursor:pointer;font-weight:700}
+.st{padding:2px 0}.now{margin:10px 0}
+progress{width:100%;height:8px}
+</style></head><body><main>
+<header><h1>시장경보 예측기</h1><span id="st" role="status">연결 중</span><button id="snd">소리 켜기</button></header>
+<div id="msg"></div>
+<nav id="nav"><button data-p="res">예측 결과</button><button data-p="fav">관심종목</button></nav>
+<input type="text" id="q" placeholder="종목명 또는 종목코드로 바로 확인" aria-label="종목 검색" autocomplete="off">
+<div id="found"></div>
+<section id="fav" hidden><h2>내 관심종목</h2>
+<div class="wrap"><table><thead><tr><th>종목</th><th class="n">현재가</th><th>이미 지정된 상태</th><th>오늘 종가 기준 예측</th><th></th></tr></thead><tbody id="fb"></tbody></table></div>
+<p class="sub">위 검색창에서 종목을 찾아 "관심종목 추가"를 누르면 여기에 들어옵니다. 종목명을 누르면 자세한 계산이 나옵니다. "이미 지정된 상태"는 거래소가 공시해 오늘 적용 중인 것이고, "예측"은 지금 가격으로 마감하면 새로 지정될 수 있는 것입니다.</p></section>
+<section id="res"><h2>지금 가격으로 마감하면 새로 지정될 수 있는 종목</h2>
+<div class="tabs" id="scope"><button data-s="watch">관심종목만</button><button data-s="all">전체 종목</button></div>
+<div class="tabs" id="tabs"></div>
+<div class="wrap"><table><thead><tr><th>종목</th><th>예측</th><th>새로 지정될 구분</th><th class="n">현재가</th><th class="n">기준가</th><th class="n">남은 폭</th><th>계산 내용</th></tr></thead><tbody id="tb"></tbody></table></div>
+<p class="sub">이 표는 모두 예측입니다. 이미 지정된 상태는 관심종목 탭이나 검색 결과에서 볼 수 있습니다. 공개 요건을 모두 채운 "해당"과 예상 확률 70% 이상인 "가능성 높음"만 보여줍니다. 기준가는 정규장 종가가 이 가격 이상이면 요건을 채우는 값입니다. 퍼센트가 붙은 줄은 거래소만 아는 계좌 관여율이 필요한 유형이라, 최근 4개월의 실제 지정 이력으로 계산한 예상 확률입니다. 거래량이 쌓이면서 마감까지 바뀝니다.</p>
+<h2>오늘의 변화</h2><div id="log" class="stock"></div>
+<details id="setbox"><summary>텔레그램·알림 설정</summary>
+<ol class="sub"><li>텔레그램에서 @BotFather 를 열고 /newbot 으로 봇을 만들어 토큰을 받습니다.</li><li>아래에 토큰을 넣고 "텔레그램 연결"을 누릅니다.</li><li>화면에 나온 봇에게 핸드폰에서 아무 말이나 보내면 자동으로 연결됩니다.</li><li>연결되면 봇에게 종목명을 보내 바로 확인할 수 있습니다. "도움말"을 보내면 쓸 수 있는 말이 나옵니다.</li></ol>
+<form id="f"><p><label class="f" for="tk">봇 토큰</label><input type="password" id="tk" size="40" autocomplete="off"></p>
+<p><span class="f">연결 상태</span><button type="button" id="fc">텔레그램 연결</button><button type="button" id="ts">시험 전송</button></p>
+<div id="tgs" role="status"></div>
+<p><label class="f" for="iv">갱신 간격(초)</label><input type="number" id="iv" min="20" max="600"><label class="f" for="nr">근접 기준(%)</label><input type="number" id="nr" min="1" max="20"></p>
+<p><span class="sub">전체 종목 보기일 때 알릴 구분:</span><span id="kinds"></span></p>
+<p><label><input type="checkbox" id="on"> 텔레그램 알림 사용</label><label><input type="checkbox" id="tn"> 관심종목은 기준가 근접·확률 20~70%도 텔레그램으로 알림</label></p>
+<p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
+<p class="sub">토큰은 이 PC의 settings.json 에만 저장됩니다. 이 파일은 다른 사람에게 보내지 마세요.</p><p class="sub"><span id="vr"></span> <button type="button" id="up">지금 업데이트 확인</button></p></details></section>
+</main><script>
+const $=i=>document.getElementById(i),W=n=>n==null?"":n.toLocaleString("ko-KR");
+const G=[["전체",null],["투자경고","경고"],["매매정지","정지"],["단기과열","과열"],["투자주의","주의"]];
+let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
+const strong=r=>r.status==="해당"||r.status==="가능성 높음";
+const cls=s=>({"해당":"s0","근접":"s1","가능성 높음":"s0","가능성 있음":"s2"}[s]||"s3");
+function line(r,stock){const tr=el("tr");if(!stock){const n=el("td","nm",r.name+" ");n.append(el("small","",r.code));tr.append(n)}
+ const s=el("td");s.append(el("span","tag "+cls(r.status),r.status+(r.prob==null?"":" "+r.prob+"%")));tr.append(s,el("td","",r.kind));
+ if(!stock){const p=el("td","n",W(r.px)+" ");p.append(el("span",r.chg>0?"up":r.chg<0?"dn":"",(r.chg>0?"+":"")+r.chg+"%"));tr.append(p)}
+ tr.append(el("td","n",W(r.target)),el("td","n",r.gap==null?"":r.gap<=0?"충족":"+"+r.gap+"%"));
+ const w=el("td","why",r.why);if(r.need.length)w.append(el("div","",r.need.join(", ")));tr.append(w);return tr}
+function nowTags(box,now){if(!now){box.append(el("span","sub","거래소 공시를 받지 못했습니다"));return}
+ if(!now.length)box.append(el("span","sub","없음"));for(const[n,t]of now){const d=el("div","st");d.append(el("span","tag s1",n));if(t)d.append(el("span","sub"," "+t));box.append(d)}}
+function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.reload();return}
+ if(!S.upd||S.upd.stale){$("msg").replaceChildren(el("div","warn","예전 버전이 아직 켜져 있습니다. 검은 창을 모두 닫고 실행.bat 을 다시 켜세요."));return}
+ $("vr").textContent="버전 "+S.ver+(S.upd.auto?" · "+(S.upd.msg||"새 버전은 자동으로 적용됩니다"):"");$("up").hidden=!S.upd.auto;
+ tgs();const s=S.st,run=s.phase==="감시 중",mk={OPEN:"장중",CLOSE:"장 마감",PREOPEN:"개장 전"}[s.market]||s.market;
+ $("st").textContent=run?`${mk} · ${s.time} 갱신 · ${W(S.total)}종목`:s.phase+(s.total?` ${s.done}/${s.total}`:"");
+ const only=S.conf.scope==="watch";
+ for(const b of $("scope").children){b.setAttribute("aria-pressed",b.dataset.s===S.conf.scope);b.onclick=async()=>{await post("/api/conf",{scope:b.dataset.s});load()}}
+ const WL=S.conf.watch;for(const b of $("nav").children){b.setAttribute("aria-pressed",b.dataset.p===page);if(b.dataset.p==="fav")b.textContent="관심종목 "+WL.length}
+ $("fav").hidden=page!=="fav";$("res").hidden=page!=="res";
+ $("fb").replaceChildren(...WL.map(x=>{const t=el("tr"),n=el("td","nm"),k=el("button","lk",x.name),p=el("td","n",x.px==null?"":W(x.px)+" "),v=el("td"),nw=el("td"),d=el("td","n"),r=S.rows.find(r=>r.code===x.code&&strong(r)),z=el("button","","빼기");
+  k.onclick=()=>{$("q").value=x.code;find();scrollTo(0,0)};n.append(k," ",el("small","",x.code));if(x.px!=null)p.append(el("span",x.chg>0?"up":x.chg<0?"dn":"",(x.chg>0?"+":"")+x.chg+"%"));
+  if(r)v.append(el("span","tag "+cls(r.status),r.status+(r.prob==null?"":" "+r.prob+"%"))," "+r.kind);else v.append(el("span","sub",run?(only&&!S.rows.some(r=>r.code===x.code)?"계산하는 중":"가능성 높은 요건 없음"):"준비 중"));
+  z.setAttribute("aria-label",x.name+" 관심종목에서 빼기");z.onclick=async()=>{await post("/api/watch",{code:x.code,on:false});load();if($("q").value.trim())find()};d.append(z);if(x.ready)nowTags(nw,x.now);else nw.append(el("span","sub","확인하는 중"));t.append(n,p,nw,v,d);return t}));
+ if(!WL.length){const d=el("td","empty","아직 관심종목이 없습니다"),t=el("tr");d.colSpan=5;t.append(d);$("fb").append(t)}
+ const m=$("msg");m.replaceChildren();
+ if(!run){const p=el("progress");if(s.total){p.max=s.total;p.value=s.done}m.append(p,el("p","sub",only?"지정한 종목의 자료를 받고 있습니다.":"전체 종목 보기는 하루 첫 실행 때 1년 자료를 받느라 3~5분 걸립니다."))}
+ if(s.error)m.append(el("div","warn",s.error));
+ if(s.notice)m.append(el("div","warn",`${s.notice}개 종목의 거래소 공시를 받지 못해 예고·지정 상태를 종가로 추정했습니다. 프로그램을 다시 켜면 다시 받습니다.`));
+ if(S.tg_err)m.append(el("div","warn","텔레그램 전송 실패: "+S.tg_err));
+ $("tabs").replaceChildren(...G.map(([n,g],i)=>{const c=S.rows.filter(r=>strong(r)&&(!g||r.group===g)).length,b=el("button","",`${n} ${c}`);b.setAttribute("aria-pressed",i===tab);b.onclick=()=>{tab=i;draw()};return b}));
+ const g=G[tab][1],R=S.rows.filter(r=>strong(r)&&(!g||r.group===g));
+ $("tb").replaceChildren(...R.map(r=>line(r)));if(!R.length){const d=el("td","empty",run?(only?(S.conf.watch.length?"지금 가격으로는 지정 가능성이 높은 관심종목이 없습니다":"위 검색창에서 종목을 찾아 관심종목에 추가하세요"):"지금 가격으로는 지정 가능성이 높은 종목이 없습니다"):"자료를 준비하고 있습니다");d.colSpan=7;const t=el("tr");t.append(d);$("tb").append(t)}
+ $("log").replaceChildren(...(S.log.length?S.log.map(x=>el("div","",`${x.t}  ${x.name} · ${x.kind} ${x.s} (${W(x.px)}원)`)):[el("span","sub","아직 변화가 없습니다")]));
+ const h=new Set(S.rows.filter(r=>r.status==="해당").map(r=>r.code+r.kind));if(run){if(seen&&snd&&[...h].some(x=>!seen.has(x)))beep();seen=h}}
+function beep(){const o=ac.createOscillator(),v=ac.createGain();o.connect(v);v.connect(ac.destination);v.gain.value=.12;o.frequency.value=880;o.start();o.stop(ac.currentTime+.25)}
+$("snd").onclick=()=>{snd=!snd;ac=ac||new AudioContext();ac.resume();if(snd)beep();$("snd").textContent=snd?"소리 끄기":"소리 켜기"};
+for(const b of $("nav").children)b.onclick=()=>{page=b.dataset.p;if(S)draw()};
+let once=false;async function load(){try{S=await(await fetch("/api/state")).json();if(!once){once=true;fill()}draw()}catch(e){$("st").textContent="프로그램이 꺼져 있습니다"}}
+function fill(){const c=S.conf;$("tk").placeholder=c.has_token?"저장됨 (바꿀 때만 입력)":"123456:ABC...";$("iv").value=c.interval;$("nr").value=c.near;$("on").checked=c.tg_on;$("tn").checked=c.tg_low;
+ $("kinds").replaceChildren(...G.slice(1).map(([n,g])=>{const l=el("label"),i=el("input");i.type="checkbox";i.value=g;i.checked=c.kinds.includes(g);l.append(i," "+n+"  ");return l}))}
+async function save(){const r=await post("/api/conf",{token:$("tk").value,interval:$("iv").value,near:$("nr").value,tg_on:$("on").checked,tg_low:$("tn").checked,kinds:[...$("kinds").querySelectorAll("input:checked")].map(i=>i.value)});if(!r.ok){$("fm").textContent=r.error;return false}if($("tk").value){$("tk").value="";$("tk").placeholder="저장됨 (바꿀 때만 입력)"}return true}
+$("f").onsubmit=async e=>{e.preventDefault();if(await save()){$("fm").textContent="저장했습니다";load()}};
+$("fc").onclick=async()=>{if(!await save())return;const r=await post("/api/chat");$("fm").textContent=r.ok?"":r.error;load()};
+function tgs(){const t=S.tg,c=S.conf,d=$("tgs");d.className="";
+ if(!c.has_token){d.className="sub";d.textContent="봇 토큰을 넣고 \"텔레그램 연결\"을 누르세요.";return}
+ if(t.err){d.className="warn";d.textContent=t.err;return}
+ if(!t.bot){d.className="sub";d.textContent="봇을 확인하는 중입니다.";return}
+ const a=el("a","","@"+t.bot);a.href="https://t.me/"+t.bot;a.target="_blank";a.rel="noopener";
+ if(t.left){d.className="warn";d.replaceChildren("지금 핸드폰 텔레그램에서 ",a," 을(를) 검색해 아무 말이나 보내세요. 받으면 자동으로 연결됩니다. ("+t.left+"초 남음)")}
+ else if(c.chat)d.replaceChildren(el("span","tag s2","연결됨")," 봇 ",a,c.chat_name?" · 받는 대화: "+c.chat_name:"");
+ else d.replaceChildren("아직 연결되지 않았습니다. \"텔레그램 연결\"을 누르고 ",a," 봇에게 아무 말이나 보내세요.")}
+$("up").onclick=async()=>{await post("/api/update");load()};
+$("ts").onclick=async()=>{if(!await save())return;const r=await post("/api/test");$("fm").textContent=r.ok?"텔레그램을 확인하세요":"실패: "+r.error};
+let tm,sq=0;const opened=new Set();async function find(){const v=$("q").value.trim(),my=++sq;if(!v){$("found").replaceChildren();return}
+ const R=await(await fetch("/api/find?q="+encodeURIComponent(v))).json();if(my!==sq)return;
+ $("found").replaceChildren(...(R.length?R.map(x=>{const d=el("div","stock"),t=el("div","top");t.append(el("b","",x.name),el("span","sub",x.code),el("span","",W(x.px)+"원"),el("span",x.chg>0?"up":x.chg<0?"dn":"",(x.chg>0?"+":"")+x.chg+"%"));
+ const b=el("button","",x.watch?"관심종목 해제":"관심종목 추가");b.onclick=async()=>{await post("/api/watch",{code:x.code,on:!x.watch});find();setTimeout(load,2500)};t.append(b);d.append(t);const nb=el("div","now");nb.append(el("b","","이미 지정된 상태"));nowTags(nb,x.now);d.append(nb,el("b","","오늘 종가 기준 예측"));
+ const hi=x.rows.filter(strong),lo=x.rows.filter(r=>!strong(r)),tbl=(R,box)=>{const w=el("div","wrap"),tb=el("table"),bd=el("tbody");w.style.marginTop="8px";const h=el("thead"),hr=el("tr");["예측","새로 지정될 구분","기준가","남은 폭","계산 내용"].forEach((n,i)=>hr.append(el("th",i==2||i==3?"n":"",n)));h.append(hr);bd.append(...R.map(r=>line(r,1)));tb.append(h,bd);w.append(tb);box.append(w)};
+ if(hi.length)tbl(hi,d);else d.append(el("p","sub",x.top?"지금 가격으로는 지정 가능성이 높은 요건이 없습니다. 시가총액 상위 100위 안이라 투자경고 대상에서도 빠집니다.":"지금 가격으로는 지정 가능성이 높은 요건이 없습니다."));
+ if(lo.length){const m=el("details"),k=x.code;m.open=opened.has(k);m.ontoggle=()=>m.open?opened.add(k):opened.delete(k);m.append(el("summary","","나머지 요건과 기준가 보기"));tbl(lo,m);d.append(m)}return d}):[el("p","sub","찾는 종목이 없습니다. 코넥스 종목은 지원하지 않습니다.")]))}
+$("q").oninput=()=>{clearTimeout(tm);tm=setTimeout(find,300)};
+if(location.hash==="#fav")page="fav";
+load();setInterval(load,5000);setInterval(()=>{if(S&&S.tg&&S.tg.left)load()},1500);setInterval(()=>{if($("q").value.trim())find()},30000);
+</script></body></html>

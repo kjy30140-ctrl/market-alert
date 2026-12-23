@@ -1,0 +1,14 @@
+{
+ "version": 4,
+ "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
+ "files": {
+  "app.py": "6cc9c32eee0bc180519cdaf44e5acf1136d3b06e8edff42fbbe8c41ed3700f39",
+  "data.py": "eac3dd67eb77e0108c5db8b6dbb4d49e6a9041f6feba3c7a086e713398327e97",
+  "engine.py": "cc8a8e05993920f9b516d3ad8462b22bd62549c0b1f4dc725eecc59b96a0eb1b",
+  "rules.py": "d3bf1eaf1b74e1b23f62addaf78b7e99b9d8659e915d176f0139e7cc92508ea1",
+  "update.py": "14090ad8244b61348a72e471a15bb6a455439f1267d7d7b765dff5c8ae0c40a9",
+  "run.py": "f0a25605dc18940e82434d26fcb9ecb593ffb06c1bda8ac925fcf34add4a0354",
+  "screen.html": "70882e06a689e2d8746770641c8d86a5a779a0c45dc2458d6f77e2cd572720ca",
+  "사용법.txt": "c07c11600ab0c1d7898045474db4da10f3254e04ffdf76b57d418df2a2a47ef8"
+ }
+}

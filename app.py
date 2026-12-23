@@ -1,0 +1,631 @@
+# -*- coding: utf-8 -*-
+"""시장경보 예측기: 장중 시세를 거래소 지정 요건에 대입해 PC 화면(브라우저)과 텔레그램으로 알려준다."""
+import json, os, re, socket, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import data as D
+import engine as G
+import rules as K
+import update as U
+
+PORT = 8765
+CONF = os.path.join(HERE, "settings.json")
+CACHE = os.path.join(HERE, "cache")
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_low=False, scope="watch", watch=[], kinds=["경고", "정지", "과열"])
+
+
+def load_conf():
+    c = dict(DEFAULT)
+    try:
+        with open(CONF, encoding="utf-8") as f:
+            c.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    if not re.fullmatch(r"-?\d+", str(c["chat"])):       # 텔레그램 아이디(@이름)로는 보낼 수 없다
+        c["chat"] = c["chat_name"] = ""
+    return c
+
+
+def save_conf(c):
+    with open(CONF + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False, indent=1)
+    os.replace(CONF + ".tmp", CONF)
+
+
+class Telegram:
+    def __init__(self, conf):
+        self.conf = conf
+        self.seen = None                        # 마지막으로 말을 건 대화방 (id, 이름, 받은 시각)
+        self.bot, self.err, self.until = "", "", 0      # 봇 아이디, 받기 오류, 연결 대기 마감 시각
+        self.kick = threading.Event()           # 오류 뒤 쉬는 중이면 바로 다시 시도
+        self.lock = threading.Lock()
+
+    def call(self, method, wait=12, **p):
+        u = "https://api.telegram.org/bot%s/%s" % (self.conf["token"], method)
+        try:
+            with urllib.request.urlopen(u, urllib.parse.urlencode(p).encode(), timeout=wait) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read())
+            except ValueError:
+                return dict(ok=False, description="HTTP %s" % e.code)
+        except Exception as e:          # 오류 문구에 토큰이 섞이지 않게 종류만 남긴다
+            return dict(ok=False, description="연결 실패 (%s)" % type(e).__name__)
+
+    def send(self, text):
+        if not (self.conf["token"] and self.conf["chat"]):
+            return dict(ok=False, description="먼저 봇 토큰을 저장하고 \"텔레그램 연결\"을 누르세요")
+        r = dict(ok=True)
+        while text:
+            cut = text if len(text) <= 3900 else text[:text.rfind("\n", 0, 3900)]
+            r = self.call("sendMessage", chat_id=self.conf["chat"], text=cut, disable_web_page_preview="true")
+            if not r.get("ok"):
+                break
+            text = text[len(cut):].lstrip("\n")
+        return r
+
+    def link(self):
+        """화면에서 연결을 누름: 방금 말을 건 대화가 있으면 바로, 없으면 3분 동안 기다려 연결한다"""
+        self.until = time.time() + 180
+        self.kick.set()
+        self.try_link()
+
+    def try_link(self):
+        with self.lock:
+            s = self.seen
+            if not s or time.time() > self.until or time.time() - s[2] > 600:
+                return False
+            self.until = 0
+            self.conf["chat"], self.conf["chat_name"] = s[0], s[1]
+            save_conf(self.conf)
+        self.send("시장경보 예측기와 연결되었습니다. 종목명을 보내면 지금 결과를 알려드립니다.")
+        return True
+
+
+def korean(r):
+    """텔레그램 오류를 무엇을 해야 하는지로 바꾼다"""
+    d = str(r.get("description", "실패"))
+    x = d.lower()
+    if "webhook" in x:
+        return "이 봇은 다른 서비스에 연결돼 있어 메시지를 받을 수 없습니다. @BotFather 에서 새 봇을 만들어 그 토큰을 넣으세요."
+    if "conflict" in x:
+        return "같은 봇을 쓰는 프로그램이 하나 더 켜져 있습니다. 검은 창을 모두 닫고 실행.bat 을 한 번만 켜세요."
+    if "unauthorized" in x or x == "not found":
+        return "봇 토큰이 맞지 않습니다. @BotFather 가 준 토큰을 다시 넣고 저장하세요."
+    if "chat not found" in x:
+        return "연결된 대화를 찾을 수 없습니다. \"텔레그램 연결\"을 다시 누르세요."
+    if "blocked" in x:
+        return "텔레그램에서 봇이 차단돼 있습니다. 봇 대화창에서 차단을 풀고 다시 시도하세요."
+    return d
+
+
+HELP = """종목명이나 종목코드를 보내면 지금 결과를 알려드립니다.
+예: 소마젠
+
+자세히 소마젠 - 나머지 요건과 기준가까지
+추가 소마젠 - 관심종목에 넣기
+빼기 소마젠 - 관심종목에서 빼기
+목록 - 관심종목 전체 결과"""
+
+
+class Bot(threading.Thread):
+    """텔레그램으로 온 질문에 답한다. 설정에 저장된 대화방의 메시지만 처리한다."""
+    def __init__(self, mon):
+        super().__init__(daemon=True)
+        self.m, self.tg, self.offset, self.token = mon, mon.tg, None, ""
+
+    def run(self):
+        while True:
+            try:
+                wait = self.step()
+            except Exception:
+                traceback.print_exc()
+                wait = 10
+            self.tg.kick.wait(wait)
+            self.tg.kick.clear()
+
+    def step(self):
+        c = self.m.conf
+        if not c["token"]:
+            return 3
+        if c["token"] != self.token:
+            tok, self.token, self.offset = c["token"], "", None
+            self.tg.seen, self.tg.bot = None, ""
+            r = self.tg.call("getMe")
+            if tok != c["token"]:
+                return 0
+            if not r.get("ok"):
+                return self.fail(r)
+            self.token, self.tg.bot = tok, r["result"].get("username", "")
+        p = dict(timeout=10, allowed_updates='["message"]')
+        if self.offset is not None:
+            p["offset"] = self.offset
+        r = self.tg.call("getUpdates", wait=25, **p)
+        if self.token != c["token"]:            # 기다리는 사이 토큰이 바뀌었으면 버린다
+            return 0
+        if not r.get("ok"):
+            return self.fail(r)
+        self.tg.err = ""
+        for u in r.get("result", []):
+            self.offset = u["update_id"] + 1
+            x = u.get("message") or {}
+            who = x.get("chat") or {}
+            chat, text = str(who.get("id", "")), (x.get("text") or "").strip()
+            if not chat:
+                continue
+            self.tg.seen = (chat, who.get("title") or " ".join(filter(None, (who.get("first_name"), who.get("last_name")))) or chat, x.get("date", 0))
+            if self.tg.try_link():
+                continue
+            if not c["chat"] and time.time() - x.get("date", 0) < 300:
+                self.tg.call("sendMessage", chat_id=chat, text="메시지를 받았습니다. PC 화면의 텔레그램 설정에서 \"텔레그램 연결\"을 누르면 연결됩니다.")
+                continue
+            if chat != str(c["chat"]) or not text or time.time() - x.get("date", 0) > 300:
+                continue
+            try:
+                a = self.answer(text)
+            except Exception:
+                traceback.print_exc()
+                a = "계산하지 못했습니다. 잠시 뒤 다시 보내 주세요."
+            self.tg.send(a)
+        return 0
+
+    def fail(self, r):
+        self.tg.err = korean(r)
+        return 15
+
+    def answer(self, text):
+        m = self.m
+        w = text.lstrip("/").split(None, 1)
+        if text.startswith("/start") or w[:1] in (["도움말"], ["help"]) or not w:
+            return HELP
+        if not m.eng or not m.ix:
+            return "자료를 준비하고 있습니다. 잠시 뒤 다시 보내 주세요."
+        if text.lstrip("/") in ("목록", "관심종목"):
+            L = [self.show(x) for c in list(m.conf["watch"]) for x in m.lookup(c)[:1]]
+            return "\n\n".join(L) or "관심종목이 없습니다. \"추가 종목명\"으로 넣을 수 있습니다."
+        cmd, word = (w[0], w[1]) if len(w) == 2 and w[0] in ("추가", "빼기", "삭제", "자세히") else ("", text.lstrip("/"))
+        hit = m.search(word)
+        if not hit:
+            return "\"%s\" 종목을 찾지 못했습니다. 코넥스, ETF 는 지원하지 않습니다." % word[:30]
+        key = word.replace(" ", "").upper()
+        if len(hit) > 1 and key not in (hit[0], m.L[hit[0]]["name"].replace(" ", "").upper()):
+            return "여러 종목이 있습니다. 하나를 골라 보내 주세요.\n" + "\n".join("%s %s" % (m.L[c]["name"], c) for c in hit[:10])
+        c, name = hit[0], m.L[hit[0]]["name"]
+        if cmd in ("추가", "빼기", "삭제"):
+            m.set_watch(c, cmd == "추가")
+            return name + (" 관심종목에 넣었습니다." if cmd == "추가" else " 관심종목에서 뺐습니다.")
+        return self.show(m.lookup(c)[0], cmd == "자세히")
+
+    def show(self, x, full=False):
+        out = ["%s (%s) %s원 %+.2f%%" % (x["name"], x["code"], format(x["px"], ","), x["chg"])]
+        if x["now"] is None:
+            out.append("이미 지정된 상태: 거래소 공시를 받지 못해 확인하지 못했습니다")
+        else:
+            out.append("이미 지정된 상태: " + (", ".join(n + (" (%s)" % t if t else "") for n, t in x["now"]) or "없음"))
+        out.append("오늘 종가 기준 예측:")
+        hi = [r for r in x["rows"] if r["status"] in (K.HIT, K.HIGH)]
+        lo = [r for r in x["rows"] if r not in hi]
+        def line(r):
+            t = "[%s%s] %s" % (r["status"], "" if r["prob"] is None else " %d%%" % r["prob"], r["kind"])
+            if r["target"]:
+                t += "\n  기준가 %s원" % format(r["target"], ",") + (" (%+.1f%%)" % r["gap"] if r["gap"] > 0 else "")
+            return t + "".join("\n  " + n for n in r["need"])
+        out += [line(r) for r in hi] or ["지금 가격으로는 지정 가능성이 높은 요건이 없습니다."]
+        if full:
+            out += [line(r) for r in lo]
+        elif lo and not hi:
+            out.append("기준가를 보려면: 자세히 " + x["name"])
+        return "\n".join(out)
+
+
+def group(kind):
+    return "주의" if kind.startswith("투자주의") else "정지" if "정지" in kind else "과열" if "과열" in kind else "경고"
+
+
+class Monitor(threading.Thread):
+    def __init__(self, conf):
+        super().__init__(daemon=True)
+        self.conf, self.tg, self.lock = conf, Telegram(conf), threading.Lock()
+        self.pool = ThreadPoolExecutor(12)
+        self.eng, self.L, self.live, self.ix = None, {}, {}, {}
+        self.alerts, self.now = {}, {}          # 시장경보 표시(하루 한 번 받음), 관심종목의 이미 지정된 상태
+        self.rows, self.log = [], []
+        self.st = dict(phase="시작하는 중", done=0, total=0, error="", market="", day="", time="", notice=0)
+        self.sent, self.tg_err, self.scope = {}, "", conf["scope"]
+        self.wake = threading.Event()
+
+    def progress(self, phase, done=0, total=0):
+        self.st.update(phase=phase, done=done, total=total)
+
+    # -- 준비
+    def prepare(self, day):
+        self.progress("지수 받는 중")
+        idx = D.index_series(day)
+        only = self.conf["scope"] == "watch"
+        want = {c: self.L[c] for c in self.with_common(self.conf["watch"])} if only else self.L
+        H = D.history(want, day, CACHE, self.progress) if want else {}
+        H = {c: r for c, r in H.items() if c in want}
+        if len(H) < len(want) * .9:
+            raise RuntimeError("일봉 자료를 충분히 받지 못했습니다")
+        self.progress("요건 계산 중")
+        eng = G.Engine(day, dict(self.L), H, idx, self.conf["near"] / 100)
+        self.refine(eng, list(eng.Q) if only else eng.candidates())
+        self.scope = self.conf["scope"]
+        self.eng, self.st["day"] = eng, day
+        self.load_sent(day)
+
+    def with_common(self, codes):
+        """종류주식은 괴리율 계산에 보통주도 필요하다"""
+        return {x for c in codes for x in (c, c[:5] + "0") if x in self.L}
+
+    def ensure(self, eng, c):
+        """아직 준비하지 않은 종목을 그 자리에서 준비"""
+        for x in sorted(self.with_common([c]), key=lambda x: x == c):
+            if x not in eng.Q:
+                try:
+                    eng.add(x, [r for r in D.fchart(x, 262) if r[0] < eng.day])
+                except Exception:
+                    continue
+            if x not in eng.pr:
+                eng.refine(*self.detail(eng, x))
+
+    def designated(self, eng, c):
+        k = (eng.day, c)
+        if k not in self.alerts:
+            try:
+                self.alerts[k] = D.alert(c)
+            except Exception:
+                pass                            # 다음 번에 다시 받는다
+        return eng.designated(c, self.L[c]["stop"], self.alerts.get(k))
+
+    def detail(self, eng, c):
+        """한 종목의 정밀 종가와 거래소 공시"""
+        pr = it = None
+        try:
+            pr = D.prices(c)
+            it = D.notices(c[:5] + "0" if eng.common(c) else c)
+        except Exception:
+            pass
+        return c, pr, it
+
+    def refine(self, eng, todo):
+        bad = 0
+        for n, (c, p, it) in enumerate(self.pool.map(lambda c: self.detail(eng, c), todo), 1):
+            eng.refine(c, p, it)
+            bad += it is None
+            if n % 20 == 0:
+                self.progress("거래소 공시 확인 중", n, len(todo))
+        self.st["notice"] = bad
+
+    # -- 반복
+    def run(self):
+        while True:
+            wait = max(20, int(self.conf["interval"]))
+            try:
+                wait = self.cycle(wait)
+                self.st["error"] = ""
+            except Exception as e:
+                traceback.print_exc()
+                self.st["error"] = "시세를 받지 못해 다시 시도합니다 (%s)" % type(e).__name__
+                wait = 30
+            self.wake.wait(wait)
+            self.wake.clear()
+
+    def cycle(self, wait):
+        L, status, day = D.listing(self.pool)
+        if not self.eng or self.eng.day != day or self.scope != self.conf["scope"]:
+            again, _, _ = D.listing(self.pool)      # 순위가 바뀌는 사이 빠진 종목 보충
+            self.L, self.live = {**again, **L}, {}
+            self.prepare(day)
+        else:
+            self.L.update({c: i for c, i in L.items()})
+        eng = self.eng
+        eng.near = self.conf["near"] / 100
+        self.ix = D.index_now()
+        def one(c):
+            try:
+                f, p = D.fchart(c, 1)[-1], D.prices(c, 1)[-1]
+                return c, (f[2], f[3], max(p[3], f[5])) if f[0] == day else None
+            except Exception:
+                return c, self.live.get(c)
+        only, w = self.scope == "watch", list(self.conf["watch"])
+        for c in w:
+            if c in self.L:
+                if c not in eng.pr:
+                    self.ensure(eng, c)
+                elif c not in eng.E:            # 공시를 못 받았던 종목은 다시 시도
+                    eng.refine(*self.detail(eng, c))
+        self.alerts = {k: v for k, v in list(self.alerts.items()) if k[0] == day}
+        self.now = dict(self.pool.map(lambda c: (c, self.designated(eng, c)), [c for c in w if c in self.L]))
+        for c, v in self.pool.map(one, [c for c in eng.watch(self.L) if not only or c in w]):
+            if v:
+                self.live[c] = v
+        rows = []
+        for c in [c for c in w if c in self.L] if only else list(eng.state):
+            i = self.L[c]
+            rs = eng.evaluate(c, dict(i, _L=self.L), self.live.get(c), self.ix, full=only)
+            if only and not rs:
+                why = "거래정지 중" if i["stop"] else "자료를 받지 못했습니다" if c not in eng.state else "시가총액 상위 100위 안이라 투자경고 제외" if c in eng.top else ""
+                rs = [K.R("걸릴 수 있는 요건 없음", K.NO, None, why)]
+            rows += [self.row(c, i, r) for r in rs]
+        rank = {K.HIT: 0, K.HIGH: 1, K.NEAR: 2, K.MAYBE: 3, K.LOW: 4, K.NO: 5}
+        rows.sort(key=lambda r: (rank[r["status"]], -(r["prob"] or 0), r["gap"] if r["gap"] is not None else 9, r["name"]))
+        with self.lock:
+            self.rows = rows
+        t = D.now()
+        self.st.update(phase="감시 중", market=status, time=t.strftime("%H:%M:%S"))
+        if status == "PREOPEN":
+            return min(wait, 60)
+        self.notify(rows, status, day)
+        return wait if status == "OPEN" else 300
+
+    def row(self, c, i, r):
+        g = r["target"] / i["px"] - 1 if r["target"] else None
+        return dict(r, code=c, name=i["name"], market=i["market"], px=i["px"], chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0,
+                    gap=None if g is None else round(g * 100, 2), group=group(r["kind"]))
+
+    # -- 알림: 새로 해당되거나, 해당이었다가 벗어난 것만
+    def load_sent(self, day):
+        self.sent = {}
+        try:
+            with open(os.path.join(CACHE, "sent.json"), encoding="utf-8") as f:
+                x = json.load(f)
+            if x["day"] == day:
+                self.sent = x["sent"]
+        except (OSError, ValueError, KeyError):
+            pass
+
+    def notify(self, rows, status, day):
+        w, new, cur = set(self.conf["watch"]), [], {}
+        lvl = {K.HIT: 4, K.HIGH: 3, K.NEAR: 2, K.MAYBE: 1}      # 이미 알린 것보다 확실해졌을 때만 다시 알린다
+        close = {r["code"] + "|" + r["kind"] for r in rows if r["status"] == K.NEAR and r["gap"] is not None and r["gap"] <= 1}
+        for r in rows:
+            k = r["code"] + "|" + r["kind"]
+            if r["status"] == K.HIT or (r["status"] in (K.HIGH, K.NEAR, K.MAYBE) and r["code"] in w):
+                if k in cur:                    # 같은 구분이 여러 줄이면 가장 확실한 것 하나만 (rows 는 확실한 순)
+                    continue
+                cur[k] = r["status"]
+            else:
+                continue
+            old = self.sent.get(k)
+            if lvl[r["status"]] > lvl.get(old, 0):
+                new.append((r["status"], r))
+        for k, v in list(self.sent.items()):
+            if v == K.HIT and cur.get(k) != K.HIT:
+                if k in close:                  # 기준가 1% 안에서 오르내릴 때는 알림을 되풀이하지 않는다
+                    cur[k] = K.HIT
+                    continue
+                c, kind = k.split("|")
+                if c in self.L and (self.scope == "all" or c in w):
+                    new.append(("벗어남", dict(code=c, name=self.L[c]["name"], kind=kind, px=self.L[c]["px"], target=None, why="", group=group(kind), gap=None)))
+                self.sent[k] = "벗어남"
+        for k, v in cur.items():
+            if K.HIT in (v, self.sent.get(k)) or lvl[v] > lvl.get(self.sent.get(k), 0):
+                self.sent[k] = v
+        final = status == "CLOSE" and self.sent.get("_final") != "1"
+        t = D.now().strftime("%H:%M")
+        with self.lock:
+            self.log = ([dict(t=t, s=s, name=r["name"], kind=r["kind"], px=r["px"], target=r["target"]) for s, r in new if s in (K.HIT, K.HIGH, "벗어남")] + self.log)[:200]
+        ok = lambda r: r["code"] in w or (self.scope == "all" and r["group"] in self.conf["kinds"])
+        lines = ["[%s] %s %s\n  현재 %s원%s" % (s, r["name"], r["kind"], format(r["px"], ","),
+                 (", 기준가 %s원" % format(r["target"], ",") if r["target"] else "") + (", 예상 확률 %d%%" % r["prob"] if r.get("prob") is not None else "")) for s, r in new
+                 if ok(r) and (s in (K.HIT, K.HIGH, "벗어남") or self.conf["tg_low"])]
+        if final:
+            hits = [r for r in rows if r["status"] in (K.HIT, K.HIGH) and ok(r)]
+            lines = ["%s: %s (%s)" % (r["kind"], r["name"], r["status"] if r["prob"] is None else "예상 %d%%" % r["prob"]) for r in sorted(hits, key=lambda r: r["kind"])] or ["해당 종목 없음"]
+            self.sent["_final"] = "1"
+        os.makedirs(CACHE, exist_ok=True)
+        with open(os.path.join(CACHE, "sent.json"), "w", encoding="utf-8") as f:
+            json.dump(dict(day=day, sent=self.sent), f, ensure_ascii=False)
+        if lines and self.conf["tg_on"] and self.conf["token"] and self.conf["chat"]:
+            head = "%s 종가 기준 예측" % t if final else "%s 현재가로 마감할 경우" % t
+            r = self.tg.send(head + "\n" + "\n".join(lines))
+            self.tg_err = "" if r.get("ok") else korean(r)
+
+    # -- 화면
+    def brief(self, c):
+        i = self.L.get(c)
+        if not i:
+            return dict(code=c, name=c, px=None, chg=0, ready=False, now=None)
+        return dict(code=c, name=i["name"], px=i["px"], ready=c in self.now, now=self.now.get(c), chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0)
+
+    def search(self, word):
+        w = word.replace(" ", "").upper()
+        if not w:
+            return []
+        if w in self.L:
+            return [w]
+        hit = [c for c, i in list(self.L.items()) if w in i["name"].replace(" ", "").upper()]
+        return sorted(hit, key=lambda c: (self.L[c]["name"].replace(" ", "").upper() != w, len(self.L[c]["name"])))
+
+    def set_watch(self, code, on):
+        w = [x for x in self.conf["watch"] if x != code]
+        if on and code in self.L:
+            w.append(code)
+        self.conf["watch"] = w
+        save_conf(self.conf)
+        self.wake.set()
+
+    def lookup(self, word):
+        eng = self.eng
+        if not eng:
+            return []
+        hit, out = self.search(word), []
+        for c in hit[:8]:
+            i = self.L[c]
+            if c not in eng.pr:
+                self.ensure(eng, c)
+            lv = self.live.get(c)
+            if eng.state.get(c, {}).get("oh", ("",))[0] and not lv:
+                try:
+                    f, p = D.fchart(c, 1)[-1], D.prices(c, 1)[-1]
+                    if f[0] == eng.day:
+                        lv = (f[2], f[3], max(p[3], f[5]))
+                except Exception:
+                    pass
+            now = self.designated(eng, c)
+            rs = [self.row(c, i, r) for r in eng.evaluate(c, dict(i, _L=self.L), lv, self.ix, full=True)]
+            out.append(dict(code=c, name=i["name"], px=i["px"], chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0,
+                            now=now, rows=rs, watch=c in self.conf["watch"], top=c in eng.top))
+        return out
+
+
+class Updater(threading.Thread):
+    """켤 때와 한 시간마다 새 버전을 확인해 바꾸고 다시 켠다"""
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.version, self.msg, self.wake = U.local()["version"], "", threading.Event()
+        self.auto = bool(U.local().get("source")) and os.environ.get("MARKET_RUN") == "1"
+
+    def run(self):
+        while self.auto:
+            now = self.wake.is_set()            # 화면에서 직접 누름
+            self.wake.clear()
+            if now or not "15:00" <= D.now().strftime("%H:%M") < "15:45":       # 마감 직전 알림을 놓치지 않게
+                self.once()
+            self.wake.wait(3600)
+
+    def once(self):
+        try:
+            new = U.check()
+            if new:
+                self.msg = "새 버전으로 바꾸는 중입니다"
+                print("새 버전 %s 로 바꿉니다." % new["version"])
+                U.apply(new)
+                os._exit(3)                     # run.py 가 다시 켠다
+            self.msg = "%s 확인, 최신 버전입니다" % D.now().strftime("%H:%M")
+        except Exception as e:
+            self.msg = "업데이트를 확인하지 못했습니다 (%s). 지금 버전으로 계속 씁니다." % type(e).__name__
+
+
+class Handler(BaseHTTPRequestHandler):
+    mon = upd = None
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, body, ctype="application/json; charset=utf-8", code=200):
+        b = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(b)
+
+    def local(self):
+        return self.headers.get("Host") in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT)
+
+    def do_GET(self):
+        if not self.local():
+            return self.reply(dict(error="거부"), code=403)
+        u, m = urllib.parse.urlparse(self.path), self.mon
+        if u.path == "/":
+            with open(os.path.join(HERE, "screen.html"), "rb") as f:
+                return self.reply(f.read(), "text/html; charset=utf-8")
+        if u.path == "/api/state":
+            c = m.conf
+            with m.lock:
+                return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
+                                       tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
+                                       conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"],
+                                                 tg_on=c["tg_on"], tg_low=c["tg_low"], kinds=c["kinds"], scope=c["scope"],
+                                                 watch=[m.brief(x) for x in c["watch"]])))
+        if u.path == "/api/find":
+            return self.reply(m.lookup(urllib.parse.parse_qs(u.query).get("q", [""])[0].strip()))
+        self.reply(dict(error="없음"), code=404)
+
+    def do_POST(self):
+        # 다른 웹사이트가 이 주소로 몰래 요청하지 못하게 전용 헤더를 확인
+        if not self.local() or self.headers.get("X-Local") != "1":
+            return self.reply(dict(error="거부"), code=403)
+        m = self.mon
+        try:
+            p = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 65536)) or b"{}")
+        except ValueError:
+            return self.reply(dict(error="형식 오류"), code=400)
+        if self.path == "/api/conf":
+            c = m.conf
+            if p.get("token"):                  # BotFather 글을 통째로 붙여 넣어도 토큰만 골라낸다
+                t = re.search(r"\d{5,}:[A-Za-z0-9_-]{30,}", str(p["token"]))
+                if not t:
+                    return self.reply(dict(ok=False, error="봇 토큰 형식이 아닙니다. 123456789:ABC... 모양의 토큰을 넣으세요."))
+                if t[0] != c["token"]:
+                    if t[0].split(":")[0] != c["token"].split(":")[0]:      # 다른 봇이면 대화도 다시 연결
+                        c["chat"] = c["chat_name"] = ""
+                    c["token"], m.tg.bot, m.tg.err, m.tg.seen, m.tg_err = t[0], "", "", None, ""
+                m.tg.kick.set()
+            for k, lo, hi in (("interval", 20, 600), ("near", 1, 20)):
+                if k in p:
+                    c[k] = max(lo, min(hi, D.num(p[k])))
+            for k in ("tg_on", "tg_low"):
+                if k in p:
+                    c[k] = bool(p[k])
+            if p.get("scope") in ("watch", "all") and p["scope"] != c["scope"]:
+                c["scope"] = p["scope"]
+                m.wake.set()
+            if isinstance(p.get("kinds"), list):
+                c["kinds"] = [x for x in p["kinds"] if x in ("경고", "정지", "과열", "주의")]
+            save_conf(c)
+            return self.reply(dict(ok=True))
+        if self.path == "/api/watch":
+            m.set_watch(p.get("code"), bool(p.get("on")))
+            return self.reply(dict(ok=True))
+        if self.path == "/api/chat":
+            if not m.conf["token"]:
+                return self.reply(dict(ok=False, error="먼저 봇 토큰을 넣으세요."))
+            m.tg_err = ""
+            m.tg.link()
+            return self.reply(dict(ok=True))
+        if self.path == "/api/update":
+            self.upd.msg = "확인하는 중입니다"
+            self.upd.wake.set()
+            return self.reply(dict(ok=True))
+        if self.path == "/api/test":
+            r = m.tg.send("시장경보 예측기 연결 확인")
+            m.tg_err = "" if r.get("ok") else korean(r)
+            return self.reply(dict(ok=bool(r.get("ok")), error=m.tg_err))
+        self.reply(dict(error="없음"), code=404)
+
+
+class Server(ThreadingHTTPServer):
+    # Windows 에서는 재사용을 켜 두면 같은 포트로 두 개가 함께 켜진다
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def main():
+    if "--check" in sys.argv:                   # 업데이트 전에 새 파일이 문제없이 읽히는지만 확인
+        return
+    url = "http://127.0.0.1:%d/" % PORT
+    try:
+        srv = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print("프로그램이 이미 다른 창에서 켜져 있습니다. 이 창은 닫아도 됩니다:", url)
+        print("새 버전으로 바꾸는 중이면 다른 검은 창을 모두 닫고 실행.bat 을 다시 켜세요.")
+        webbrowser.open(url)
+        return
+    Handler.mon, Handler.upd = Monitor(load_conf()), Updater()
+    Handler.upd.start()
+    Handler.mon.start()
+    Bot(Handler.mon).start()
+    print("시장경보 예측기가 켜졌습니다:", url)
+    print("이 창을 닫으면 감시와 알림이 멈춥니다.")
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
