@@ -3,6 +3,7 @@
 import hashlib, json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+URL = "http://127.0.0.1:8765/"
 NAME = re.compile(r"[\w가-힣-]+\.(py|html|txt)")      # 이 폴더 바로 아래의 프로그램 파일만
 
 
@@ -13,6 +14,16 @@ def path(*a):
 def read(p):
     with open(p, "rb") as f:
         return f.read()
+
+
+def alive():
+    """프로그램이 이미 켜져서 화면을 내주고 있으면 그 버전, 아니면 None"""
+    try:
+        o = urllib.request.build_opener(urllib.request.ProxyHandler({}))        # 회사 프록시를 거치지 않게
+        with o.open(URL + "api/state", timeout=3) as r:
+            return json.loads(r.read()).get("ver", 0)
+    except Exception:
+        return None
 
 
 def local():

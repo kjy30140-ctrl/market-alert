@@ -1,25 +1,42 @@
 # -*- coding: utf-8 -*-
 """프로그램을 창 없이 켜고, 업데이트되면 다시 켠다. 새 버전이 켜지지 않으면 직전 버전으로 되돌린다."""
-import os, subprocess, sys, time
+import os, subprocess, sys, time, webbrowser
 import update
 
 RESTART = 3
 LOG = update.path("cache", "log.txt")
 
 
+def tail():
+    try:
+        return update.read(LOG)[-3000:].decode("utf-8", "replace").strip()
+    except OSError:
+        return "(기록 없음)"
+
+
 def hide():
-    """Windows: 창 없는 파이썬(pythonw)으로 자신을 다시 켠다. 할 수 없으면 False (지금 창에서 계속 실행)"""
+    """Windows: 창 없는 파이썬(pythonw)으로 다시 켜고, 정말 켜졌는지 확인한다. 안 되면 False (지금 창에서 실행)"""
     w = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     if os.name != "nt" or "--window" in sys.argv or not os.path.exists(w):
         return False
+    print("시장경보 예측기를 켜는 중입니다. 잠시 기다려 주세요...", flush=True)
     try:
         fix_bat()
-        subprocess.Popen([w, update.path("run.py"), "--hidden"] + sys.argv[1:], cwd=update.HERE, close_fds=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-        return True
-    except OSError:
+        p = subprocess.Popen([w, update.path("run.py"), "--hidden"] + sys.argv[1:], cwd=update.HERE, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    except OSError as e:
+        print("창 없이 켜지 못했습니다:", e)
         return False
+    for _ in range(200):
+        if update.alive() is not None:
+            return True
+        if p.poll() is not None:
+            print("창 없이 켜지 못해 이 창에서 켭니다. 기록:\n" + tail(), flush=True)
+            return False
+        time.sleep(1)
+    print("켜지지 않았습니다. 아래 내용을 보내 주세요.\n" + tail())
+    sys.exit(1)
 
 
 def fix_bat():
@@ -48,12 +65,31 @@ def start(args, hidden):
         return subprocess.call(cmd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=f)
 
 
+def heal():
+    try:
+        new = update.check()
+        if new:
+            update.apply(new)
+        return bool(new)
+    except Exception:
+        return False
+
+
 def main():
     hidden = "--hidden" in sys.argv
-    if not hidden and hide():
-        print("창 없이 켰습니다. 브라우저 화면에서 쓰고, 끌 때는 화면의 '프로그램 끄기'를 누르세요.")
-        return 0
+    if not hidden:
+        if update.alive() is not None:
+            print("이미 켜져 있어 화면만 엽니다. 안 열리면 브라우저 주소창에 %s 를 넣으세요." % update.URL)
+            if "--no-browser" not in sys.argv:
+                webbrowser.open(update.URL)
+                time.sleep(4)
+            return 0
+        if hide():
+            print("켜졌습니다. 이 창은 곧 닫힙니다. 화면이 안 열리면 브라우저 주소창에 %s 를 넣으세요." % update.URL)
+            time.sleep(4)
+            return 0
     args, fresh = [a for a in sys.argv[1:] if a not in ("--hidden", "--window")], False
+    healed = False
     while True:
         t = time.time()
         r = start(args, hidden)
@@ -63,9 +99,9 @@ def main():
             print("새 버전이 켜지지 않아 이전 버전으로 되돌립니다.")
             update.rollback()
             fresh = False
+        elif r and not healed and time.time() - t < 60 and heal():
+            healed = fresh = True               # 켜지지 않는 버전이면 고친 새 버전이 있는지 본다
         else:
-            if r and hidden and os.name == "nt":
-                os.startfile(LOG)               # 창이 없으니 오류 기록을 열어 보여준다
             return r
         args = [a for a in args if a != "--no-browser"] + ["--no-browser"]
 

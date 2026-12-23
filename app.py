@@ -743,13 +743,23 @@ def main():
     if "--check" in sys.argv:                   # 업데이트 전에 새 파일이 문제없이 읽히는지만 확인
         return
     url = "http://127.0.0.1:%d/" % PORT
-    try:
-        srv = Server(("127.0.0.1", PORT), Handler)
-    except OSError:
-        print("프로그램이 이미 다른 창에서 켜져 있습니다. 이 창은 닫아도 됩니다:", url)
-        print("새 버전으로 바꾸는 중이면 화면에서 프로그램을 끄고 실행.bat 을 다시 켜세요.")
-        webbrowser.open(url)
-        return
+    srv = None
+    for k in range(90):
+        try:
+            srv = Server(("127.0.0.1", PORT), Handler)
+            break
+        except OSError as e:
+            if U.alive() is not None:
+                print("프로그램이 이미 켜져 있습니다. 화면만 엽니다:", url)
+                if "--no-browser" not in sys.argv:
+                    webbrowser.open(url)
+                return
+            if k == 0:                          # 방금 끈 프로그램의 연결이 정리될 때까지 Windows 가 잠시 막는다
+                print("주소가 아직 비지 않아 기다립니다 (%s)" % e)
+            time.sleep(2)
+    if not srv:
+        print("다른 프로그램이 %d 번 포트를 쓰고 있어 켜지 못했습니다. PC를 다시 시작한 뒤 켜 보세요." % PORT)
+        sys.exit(1)
     Handler.mon, Handler.upd = Monitor(load_conf()), Updater()
     Handler.upd.start()
     Handler.mon.start()
