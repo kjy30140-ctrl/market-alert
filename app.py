@@ -362,6 +362,8 @@ class Monitor(threading.Thread):
             again, _, _ = D.listing(self.pool)      # 순위가 바뀌는 사이 빠진 종목 보충
             self.L, self.live = {**again, **L}, {c: v[2] for c, v in self.closed[1].items() if v[2]}
             self.prepare(day)
+            if self.scope == "all":             # 마감 뒤에 켰으면 화면에 나올 종목도 정규장 종가로 바꾼다
+                self.L, status = self.freeze(self.L, status, day, list(self.eng.state))
         else:
             self.L.update({c: i for c, i in L.items()})
         eng = self.eng
@@ -369,8 +371,8 @@ class Monitor(threading.Thread):
         self.ix = D.index_now()
         def one(c):
             try:
-                f, p = D.fchart(c, 1)[-1], D.prices(c, 1)[-1]
-                return c, (f[2], f[3], max(p[3], f[5])) if f[0] == day else None
+                f = D.fchart(c, 1)[-1]          # 거래량은 지난 일봉과 같은 기준(KRX)이어야 한다. 넥스트레이드를 합친 값과 섞지 않는다
+                return c, (f[2], f[3], f[5]) if f[0] == day else None
             except Exception:
                 return c, self.live.get(c)
         only, w = self.scope == "watch", list(self.conf["watch"])
@@ -523,9 +525,9 @@ class Monitor(threading.Thread):
             lv = self.live.get(c)
             if eng.state.get(c, {}).get("oh", ("",))[0] and not lv:
                 try:
-                    f, p = D.fchart(c, 1)[-1], D.prices(c, 1)[-1]
+                    f = D.fchart(c, 1)[-1]
                     if f[0] == eng.day:
-                        lv = (f[2], f[3], max(p[3], f[5]))
+                        lv = (f[2], f[3], f[5])
                 except Exception:
                     pass
             now = self.designated(eng, c)

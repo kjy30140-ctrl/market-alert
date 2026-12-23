@@ -159,7 +159,7 @@ class Engine:
             self.E[c] = D.parse_notices(items, self.L[c]["name"] if c[-1] != "0" else None, self.next_day)
         self.state[c] = self._state(c, self.Q[c])
 
-    # -- 장중 고저가·통합 거래량이 필요한 종목
+    # -- 장중 고저가가 필요한 종목
     def watch(self, L):
         r = []
         for c in list(self.state):

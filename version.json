@@ -1,5 +1,5 @@
 {
- "version": 12,
+ "version": 13,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -31,12 +31,16 @@
   ],
   "12": [
    "검색해서 관심종목에 추가하면 검색칸이 저절로 비워집니다."
+  ],
+  "13": [
+   "단기과열과 투자주의 계산에서, 넥스트레이드에서도 거래되는 종목의 오늘 거래량이 실제보다 크게 잡히던 문제를 고쳤습니다.",
+   "장이 끝난 뒤 켜도 전체 종목 화면이 15:30 종가로 계산됩니다."
   ]
  },
  "files": {
-  "app.py": "2d3b40244462ff6c08df683f9368f2069294f059cfb3352f9da201b8ce0ed186",
+  "app.py": "2ef82b2594287f6649920ccbde94cb6efd1be41563f44c10c6adb079aac3af45",
   "data.py": "afbd6c6080ae893c0c7243822b5921030de996e5dbabf17b2be3a44f6b8d10c6",
-  "engine.py": "a80c81a807517b1454e77948d4c29f8b1b803cb2b44b00c7a21850259a382545",
+  "engine.py": "8206f07b0f7506c41b3d2dd42de650b297ed4b85c24d74e702680bcacfd4085c",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
