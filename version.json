@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 5,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "files": {
   "app.py": "6cc9c32eee0bc180519cdaf44e5acf1136d3b06e8edff42fbbe8c41ed3700f39",
@@ -9,6 +9,6 @@
   "update.py": "14090ad8244b61348a72e471a15bb6a455439f1267d7d7b765dff5c8ae0c40a9",
   "run.py": "f0a25605dc18940e82434d26fcb9ecb593ffb06c1bda8ac925fcf34add4a0354",
   "screen.html": "70882e06a689e2d8746770641c8d86a5a779a0c45dc2458d6f77e2cd572720ca",
-  "사용법.txt": "c07c11600ab0c1d7898045474db4da10f3254e04ffdf76b57d418df2a2a47ef8"
+  "사용법.txt": "9bee644ade8ee541215676677a314c20c80d3b9c97724547593cb6a2adb93879"
  }
 }
