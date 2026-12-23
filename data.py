@@ -3,6 +3,7 @@
 import json, os, pickle, re, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import capital
 import rules as K
 
 KST = timezone(timedelta(hours=9))
@@ -188,7 +189,7 @@ MARKET = re.compile(r"투자주의\]|투자(경고|위험)종목|단기과열종
 def notice_text(code, no):
     """공시 본문 (태그와 표 선을 뺀 글)"""
     t = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure/%s" % (code, no)))["disclosure"]["contents"]
-    return re.sub(r"[\s|]+", " ", re.sub(r"<!--.*?-->|<[^>]+>|&nbsp;", "", t, flags=re.S))
+    return re.sub(r"[\s|]+", " ", re.sub(r"<style.*?</style>|<!--.*?-->|<[^>]+>|&nbsp;", "", t, flags=re.S | re.I))
 
 
 def is_cancel(title, text):
@@ -209,15 +210,28 @@ WHEN = re.compile(r"(?:지정일|예고일|정지일|정지일시|해제일시|�
 
 
 def disclosures(code):
-    """알림용 공시 목록 [(번호, 일시, 제목, 종류주식 이름)]. 시장경보, 단기과열, 매매거래정지만 (code 는 보통주)"""
+    """알림용 공시 목록 [(번호, 일시, 제목, 종류주식 이름, 시장경보인지)]. 시장경보는 시장경보, 단기과열, 매매거래정지 (code 는 보통주)"""
     x = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure?pageSize=50&page=1" % code))
     out = []
     for a in x:
         t = a["title"].strip()
         m = re.search(r"\(([^()]*우[A-C]?)\s*\)$", t)
-        if (MARKET.search(t) or HALT.search(t)) and "공매도" not in t and "채권" not in t:
-            out.append((a["disclosureId"], a["datetime"], t, re.sub(r"\s", "", m[1]) if m else ""))
+        out.append((a["disclosureId"], a["datetime"], t, re.sub(r"\s", "", m[1]) if m else "",
+                    bool(MARKET.search(t) or HALT.search(t)) and "공매도" not in t and "채권" not in t))
     return out
+
+
+def other_line(code, no, when, title, name):
+    """시장경보가 아닌 공시를 알림 문장으로. 증자 공시에는 날짜 요약을 붙인다"""
+    t = re.sub(r"^\(정정\)\s*", "[정정] ", re.sub(r"^(주식회사|\(주\))?\s*%s\s*(주식회사|\(주\))?\s*" % re.escape(name), "", title))
+    t = re.sub(r"^(?:(?:주식회사|\(주\))\s*[^\s(]+|[^\s(]+?(?:\(주\)|주식회사))\s+(?:\(정정\)\s*)?", lambda m: "[정정] " if "(정정)" in m[0] else "", t)
+    out = "%s\n  공시 %d/%d %s" % (t, int(when[5:7]), int(when[8:10]), when[11:16])
+    if capital.CAPITAL.search(title):
+        try:
+            out += "".join("\n  · " + x for x in capital.summary(title, notice_text(code, no)))
+        except Exception:                       # 요약을 못 해도 공시는 알린다
+            out += "\n  · 날짜를 요약하지 못했습니다. 원문을 확인하세요"
+    return out + "\n  https://m.stock.naver.com/domestic/stock/%s/notice/%s" % (code, no)
 
 
 def notice_line(code, no, when, title):

@@ -14,9 +14,9 @@ import update as U
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_all=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
 
-TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
+TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_all", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
 
 def load_conf():
@@ -667,7 +667,7 @@ class Themes(threading.Thread):
 
 
 class Notices(threading.Thread):
-    """관심종목에 거래소 공시가 새로 뜨면 바로 텔레그램으로 알린다. 본 공시 번호를 저장해, 꺼져 있던 동안의 공시도 켤 때 알린다"""
+    """관심종목에 공시가 새로 뜨면 바로 텔레그램으로 알린다. 본 공시 번호를 저장해, 꺼져 있던 동안의 공시도 켤 때 알린다"""
     PATH = os.path.join(CACHE, "notices.json")
 
     def __init__(self, mon):
@@ -685,7 +685,7 @@ class Notices(threading.Thread):
             except Exception as e:
                 print("공시 확인 실패:", type(e).__name__)
             t = D.now().strftime("%H:%M")       # 지정 공시는 대부분 저녁 8시 무렵에 나온다
-            time.sleep(30 if "19:55" <= t < "20:30" else 120 if "06:30" <= t < "22:00" else 600)
+            time.sleep(30 if "19:55" <= t < "20:30" else 60 if "06:30" <= t < "22:00" else 600)
 
     def step(self):
         m, c = self.m, self.m.conf
@@ -698,20 +698,25 @@ class Notices(threading.Thread):
             except Exception:
                 continue
             name = re.sub(r"\s", "", m.L[x]["name"])
-            mine = [a for a in lists[k] if a[3] == (name if x[-1] != "0" else "")]
+            # 시장경보 공시는 보통주와 우선주가 따로 나온다. 나머지는 회사 공시라, 둘 다 관심종목이면 보통주로 한 번만
+            mine = [a for a in lists[k] if (a[3] == (name if x[-1] != "0" else "") if a[4] else x == k or k not in codes)]
             old = self.seen.get(x)
+            if old is not None and x not in self.seen.get("_all", []):      # 시장경보만 보던 버전에서 온 기록이면 지금까지의 다른 공시는 본 것으로 둔다
+                old = old + [a[0] for a in mine if not a[4]]
+            self.seen["_all"] = sorted(set(self.seen.get("_all", [])) | {x})
             if old is not None:                 # 처음 보는 종목은 지금까지의 공시를 알리지 않는다
                 since = (D.now() - D.timedelta(days=4)).strftime("%Y-%m-%d")
                 new += [(x, k, a) for a in mine if a[0] not in old and a[1] >= since]
-            self.seen[x] = [a[0] for a in mine] if old is None or not [1 for a in mine if a[0] not in old] else old
-        for x in [x for x in self.seen if x not in c["watch"]]:
+            self.seen[x] = [a[0] for a in reversed(mine)] if old is None or not [1 for a in mine if a[0] not in old] else old
+        for x in [x for x in self.seen if x != "_all" and x not in c["watch"]]:
             del self.seen[x]
+        self.seen["_all"] = [x for x in self.seen.get("_all", []) if x in self.seen]
         if new:
-            on = c["tg_on"] and c["tg_notice"] and c["token"] and c["chat"]
+            out = [n for n in new if c["tg_all"] or n[2][4] and c["tg_notice"]] if c["tg_on"] and c["token"] and c["chat"] else []
             good = True
-            if on:
-                new.sort(key=lambda n: n[2][1])
-                r = m.tg.send("[거래소 공시]\n" + "\n".join("%s: %s" % (m.L[x]["name"], D.notice_line(k, a[0], a[1], a[2])) for x, k, a in new))
+            if out:
+                out.sort(key=lambda n: n[2][1])
+                r = m.tg.send("[공시]\n" + "\n\n".join("%s: %s" % (m.L[x]["name"], D.notice_line(k, a[0], a[1], a[2]) if a[4] else D.other_line(k, a[0], a[1], a[2], m.L[k]["name"] if k in m.L else m.L[x]["name"])) for x, k, a in out))
                 good = bool(r.get("ok"))
                 m.tg_err = "" if good else korean(r)
             if good:                            # 못 보냈으면 다음 번에 다시
@@ -719,7 +724,7 @@ class Notices(threading.Thread):
                     self.seen[x] = self.seen[x] + [a[0]]
         os.makedirs(CACHE, exist_ok=True)
         with open(self.PATH, "w", encoding="utf-8") as f:
-            json.dump({x: v[-80:] for x, v in self.seen.items()}, f)
+            json.dump({x: v[-120:] for x, v in self.seen.items()}, f)
 
 
 class Handler(BaseHTTPRequestHandler):

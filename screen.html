@@ -61,6 +61,7 @@ progress{width:100%;height:8px}
 <div class="tgl"><label><input type="checkbox" id="tg_1520"> 15:20 알림 <small>관심종목 중 그때 가격으로 "해당"이거나 예상 확률 <span class="pb"></span>% 이상인 것</small></label>
 <label><input type="checkbox" id="tg_close"> 15:30 마감 알림 <small>관심종목 중 확정된 종가로 "해당"인 것 (거래소 공시 전)</small></label>
 <label><input type="checkbox" id="tg_notice"> 거래소 공시 알림 <small>관심종목에 지정·예고·해제·취소·거래정지 공시가 뜨면 시간에 관계없이 바로</small></label>
+<label><input type="checkbox" id="tg_all"> 모든 공시 알림 <small>관심종목의 다른 공시(공급계약, 증자, 배당 등)도 모두. 유상증자·무상증자는 권리락일, 신주배정기준일, 상장일 요약 포함</small></label>
 <label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 <span class="pb"></span>% 이상이 되거나 벗어날 때마다</small></label>
 <label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 더 낮은 확률(20% 이상)도 포함</label></div>
 <p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
@@ -69,7 +70,7 @@ progress{width:100%;height:8px}
 </main><script>
 const $=i=>document.getElementById(i),W=n=>n==null?"":n.toLocaleString("ko-KR");
 const G=[["전체",null],["투자경고","경고"],["매매정지","정지"],["단기과열","과열"],["투자주의","주의"]];
-const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
+const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_all","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
 let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());

@@ -1,5 +1,5 @@
 {
- "version": 13,
+ "version": 14,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -35,16 +35,21 @@
   "13": [
    "단기과열과 투자주의 계산에서, 넥스트레이드에서도 거래되는 종목의 오늘 거래량이 실제보다 크게 잡히던 문제를 고쳤습니다.",
    "장이 끝난 뒤 켜도 전체 종목 화면이 15:30 종가로 계산됩니다."
+  ],
+  "14": [
+   "관심종목에 뜨는 모든 공시를 시간에 관계없이 텔레그램으로 알립니다. 텔레그램 알림 칸의 \"모든 공시 알림\"에서 끌 수 있습니다.",
+   "유상증자·무상증자 공시에는 권리락일, 신주배정기준일, 청약일, 납입일, 신주 상장일을 요약해 함께 보냅니다."
   ]
  },
  "files": {
-  "app.py": "2ef82b2594287f6649920ccbde94cb6efd1be41563f44c10c6adb079aac3af45",
-  "data.py": "afbd6c6080ae893c0c7243822b5921030de996e5dbabf17b2be3a44f6b8d10c6",
+  "app.py": "a7809bc89bf10f1bb602562007f2fed7e0c9b31dafaa59df34efc6d38f26795f",
+  "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
+  "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
   "engine.py": "8206f07b0f7506c41b3d2dd42de650b297ed4b85c24d74e702680bcacfd4085c",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "c97575c92e086e15a236a58661ba0eae14a4b754ee8deb2886fb1981b8827944",
-  "사용법.txt": "1615e27bfc923bab03e97410ddaf8af99770aa4bd8167a0925534e2679b8130b"
+  "screen.html": "f13b2cda012582897b5609bf8e677d02a0916f227795bff00bd102d46250970e",
+  "사용법.txt": "f9628f429981878d24e26d4906ac9a2d1e025d6ad9010749ab39773e52250513"
  }
 }
