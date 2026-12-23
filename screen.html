@@ -121,7 +121,7 @@ function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.rel
 function beep(){const o=ac.createOscillator(),v=ac.createGain();o.connect(v);v.connect(ac.destination);v.gain.value=.12;o.frequency.value=880;o.start();o.stop(ac.currentTime+.25)}
 $("snd").onclick=()=>{snd=!snd;ac=ac||new AudioContext();ac.resume();if(snd)beep();$("snd").textContent=snd?"소리 끄기":"소리 켜기"};
 for(const b of $("nav").children)b.onclick=()=>{page=b.dataset.p;if(S)draw()};
-let once=false;async function load(){try{S=await(await fetch("/api/state")).json();if(!once){once=true;fill()}draw()}catch(e){$("st").textContent="프로그램이 꺼져 있습니다. 켜려면 실행.bat을 두 번 누르세요."}}
+let once=false;async function load(){if(off)return;try{S=await(await fetch("/api/state")).json();if(!once){once=true;fill()}draw()}catch(e){if(!off)$("st").textContent="프로그램이 꺼져 있습니다. 켜려면 실행.bat을 두 번 누르세요."}}
 function fill(){const c=S.conf;$("tk").placeholder=c.has_token?"저장됨 (바꿀 때만 입력)":"123456:ABC...";$("iv").value=c.interval;$("nr").value=c.near;for(const k of TG)$(k).checked=c[k];tgd();}
 async function save(){const r=await post("/api/conf",{token:$("tk").value,interval:$("iv").value,near:$("nr").value,...Object.fromEntries(TG.map(k=>[k,$(k).checked]))});if(!r.ok){$("fm").textContent=r.error;return false}if($("tk").value){$("tk").value="";$("tk").placeholder="저장됨 (바꿀 때만 입력)"}return true}
 $("f").onsubmit=async e=>{e.preventDefault();if(await save()){$("fm").textContent="저장했습니다";load()}};
@@ -134,7 +134,9 @@ function tgs(){const t=S.tg,c=S.conf,d=$("tgs");d.className="";
  if(t.left){d.className="warn";d.replaceChildren("지금 핸드폰 텔레그램에서 ",a," 을(를) 검색해 아무 말이나 보내세요. 받으면 자동으로 연결됩니다. ("+t.left+"초 남음)")}
  else if(c.chat)d.replaceChildren(el("span","tag s2","연결됨")," 봇 ",a,c.chat_name?" · 받는 대화: "+c.chat_name:"");
  else d.replaceChildren("아직 연결되지 않았습니다. \"텔레그램 연결\"을 누르고 ",a," 봇에게 아무 말이나 보내세요.")}
-let qt=0;$("quit").onclick=async()=>{const b=$("quit");if(!qt){b.textContent="한 번 더 누르면 꺼집니다";qt=setTimeout(()=>{qt=0;b.textContent="프로그램 끄기"},4000);return}clearTimeout(qt);qt=0;b.textContent="프로그램 끄기";await post("/api/quit").catch(()=>{});setTimeout(load,1000)};
+let off=false;const bc=window.BroadcastChannel?new BroadcastChannel("krx-alert"):null;if(bc)bc.onmessage=()=>bye();
+function bye(){off=true;const d=el("main");d.append(el("h1","","프로그램이 꺼졌습니다"),el("p","","감시와 텔레그램 알림이 멈췄습니다. 이 탭은 닫아도 됩니다."),el("p","sub","다시 켜려면 실행.bat을 두 번 누르세요."));document.body.replaceChildren(d);window.close()}
+let qt=0;$("quit").onclick=async()=>{const b=$("quit");if(!qt){b.textContent="한 번 더 누르면 꺼집니다";qt=setTimeout(()=>{qt=0;b.textContent="프로그램 끄기"},4000);return}clearTimeout(qt);qt=0;b.textContent="끄는 중";await post("/api/quit").catch(()=>{});if(bc)bc.postMessage("quit");bye()};
 for(let i=10;i<100;i+=10)$("pr").append(new Option(i+"%",i));$("pr").onchange=async()=>{const v=+$("pr").value;S.conf.prob=v;draw();await post("/api/conf",{prob:v});setTimeout(load,2500);if($("q").value.trim())find()};
 $("up").onclick=async()=>{await post("/api/update");load()};
 for(const k of TG)$(k).onchange=async()=>{tgd();if(await save())$("fm").textContent="저장했습니다"};
@@ -149,5 +151,5 @@ let tm,sq=0;const opened=new Set();async function find(){const v=$("q").value.tr
  if(lo.length){const m=el("details"),k=x.code;m.open=opened.has(k);m.ontoggle=()=>m.open?opened.add(k):opened.delete(k);m.append(el("summary","","나머지 요건과 기준가 보기"));tbl(lo,m);d.append(m)}return d}):[el("p","sub","찾는 종목이 없습니다. 코넥스 종목은 지원하지 않습니다.")]))}
 $("q").oninput=()=>{clearTimeout(tm);tm=setTimeout(find,300)};
 if(location.hash==="#fav")page="fav";
-load();setInterval(load,5000);setInterval(()=>{if(S&&S.tg&&S.tg.left)load()},1500);setInterval(()=>{if($("q").value.trim())find()},30000);
+load();setInterval(load,5000);setInterval(()=>{if(S&&S.tg&&S.tg.left)load()},1500);setInterval(()=>{if(!off&&$("q").value.trim())find()},30000);
 </script></body></html>

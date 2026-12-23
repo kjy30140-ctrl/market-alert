@@ -1,5 +1,5 @@
 {
- "version": 15,
+ "version": 16,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -42,6 +42,9 @@
   ],
   "15": [
    "금융감독원 DART에만 올라오는 공시(대량보유·임원 지분 보고, 사업·분기보고서, 증권신고서 등)도 관심종목이면 \"모든 공시 알림\"으로 보냅니다."
+  ],
+  "16": [
+   "\"프로그램 끄기\"를 누르면 브라우저 탭도 함께 닫힙니다. 브라우저가 막으면 꺼졌다는 안내 화면이 나옵니다."
   ]
  },
  "files": {
@@ -53,7 +56,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "729c0475d90d2d20b4a7a45ccf7df9b65be11c44f4db8d126e16d708b19c0a34",
-  "사용법.txt": "7a46f35bd36e481ba5a81202ffb53009001c18bb0b956f0396a02143db377700"
+  "screen.html": "607b77bff33eb3777a5fb4ab6fe1c81fcfca23086f00d0843f1118a72bc5d3d0",
+  "사용법.txt": "5efd1c651f3859b468cd253b247dbb35823f1ba8d613fd5fc8a89d6a15e62770"
  }
 }
