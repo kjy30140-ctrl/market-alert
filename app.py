@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import dart as DT
 import data as D
 import engine as G
 import rules as K
@@ -670,9 +671,16 @@ class Notices(threading.Thread):
     """관심종목에 공시가 새로 뜨면 바로 텔레그램으로 알린다. 본 공시 번호를 저장해, 꺼져 있던 동안의 공시도 켤 때 알린다"""
     PATH = os.path.join(CACHE, "notices.json")
 
+    DART = os.path.join(CACHE, "dart.json")
+
     def __init__(self, mon):
         super().__init__(daemon=True)
-        self.m = mon
+        self.m, self.next = mon, 0
+        try:
+            self.d = json.loads(U.read(self.DART))
+            self.d["corp"] = {k: v for k, v in self.d["corp"].items() if v}      # 못 찾은 종목은 켤 때마다 다시 찾는다
+        except (OSError, ValueError):
+            self.d = dict(since="", done=[], corp={}, start={})
         try:
             self.seen = json.loads(U.read(self.PATH))
         except (OSError, ValueError):
@@ -684,8 +692,52 @@ class Notices(threading.Thread):
                 self.step()
             except Exception as e:
                 print("공시 확인 실패:", type(e).__name__)
+            try:
+                if time.time() >= self.next:
+                    self.dart()
+            except Exception as e:
+                print("DART 확인 실패:", type(e).__name__)
             t = D.now().strftime("%H:%M")       # 지정 공시는 대부분 저녁 8시 무렵에 나온다
             time.sleep(30 if "19:55" <= t < "20:30" else 60 if "06:30" <= t < "22:00" else 600)
+
+    def dart(self):
+        """DART 에만 올라오는 공시. since 이후 접수분을 보고, done 에 있는 것은 이미 처리한 것"""
+        m, c, d, now = self.m, self.m.conf, self.d, D.now()
+        self.next = time.time() + (55 if "07:00" <= now.strftime("%H:%M") < "19:30" else 590)
+        stamp = now.strftime("%Y%m%d%H%M")
+        if not (c["tg_on"] and c["tg_all"] and c["token"] and c["chat"]):
+            d.update(since="", done=[], start={})       # 꺼 둔 동안의 공시는 다시 켜도 보내지 않는다
+        elif m.L:
+            codes = {}
+            for x in list(c["watch"]):              # 우선주는 보통주와 같은 회사
+                k = x[:5] + "0" if x[:5] + "0" in m.L else x
+                if x in m.L and (k == x or k not in c["watch"]):
+                    codes.setdefault(k, x)
+            d["since"] = d["since"] or stamp
+            for k in codes:
+                d["start"].setdefault(k, stamp if d["done"] or d["start"] else d["since"])       # 새로 넣은 종목은 넣은 뒤의 공시부터
+                if k not in d["corp"]:
+                    try:
+                        d["corp"][k] = DT.corp(k)
+                    except OSError:
+                        pass                        # 다음 번에 다시
+            d["start"] = {k: v for k, v in d["start"].items() if k in codes}
+            who = {d["corp"][k]: k for k in codes if d["corp"].get(k)}
+            rows, done, groups = DT.recent(d["since"], now), set(d["done"]), {}
+            for r in rows:
+                k = who.get(r[2])
+                if k and r[0] not in done and r[1] >= d["start"][k] and DT.wanted(r[0], r[3]):
+                    groups.setdefault((k, r[3]), []).append(r)
+            if groups:
+                r = m.tg.send("[공시]\n" + "\n\n".join("%s: %s" % (m.L[codes[k]]["name"], DT.line(g)) for (k, _), g in groups.items()))
+                m.tg_err = "" if r.get("ok") else korean(r)
+                if not r.get("ok"):                 # 못 보냈으면 다음 번에 다시
+                    return
+            d["since"] = max(d["since"], (now - D.timedelta(minutes=30)).strftime("%Y%m%d%H%M"))      # 목록에 늦게 올라오는 것까지 본다
+            d["done"] = [r[0] for r in rows if r[1] >= d["since"]]
+        os.makedirs(CACHE, exist_ok=True)
+        with open(self.DART, "w", encoding="utf-8") as f:
+            json.dump(d, f)
 
     def step(self):
         m, c = self.m, self.m.conf

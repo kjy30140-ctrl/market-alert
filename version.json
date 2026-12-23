@@ -1,5 +1,5 @@
 {
- "version": 14,
+ "version": 15,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -39,17 +39,21 @@
   "14": [
    "관심종목에 뜨는 모든 공시를 시간에 관계없이 텔레그램으로 알립니다. 텔레그램 알림 칸의 \"모든 공시 알림\"에서 끌 수 있습니다.",
    "유상증자·무상증자 공시에는 권리락일, 신주배정기준일, 청약일, 납입일, 신주 상장일을 요약해 함께 보냅니다."
+  ],
+  "15": [
+   "금융감독원 DART에만 올라오는 공시(대량보유·임원 지분 보고, 사업·분기보고서, 증권신고서 등)도 관심종목이면 \"모든 공시 알림\"으로 보냅니다."
   ]
  },
  "files": {
-  "app.py": "a7809bc89bf10f1bb602562007f2fed7e0c9b31dafaa59df34efc6d38f26795f",
+  "app.py": "e7a8e63e42e67c8d69bd75467e242e84ae0e7ae0bc86ff12193ee0c64ee3b695",
   "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
+  "dart.py": "641ed047a334843e096349551814568a80ee58b04488e5421b9c7f0923079910",
   "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
   "engine.py": "8206f07b0f7506c41b3d2dd42de650b297ed4b85c24d74e702680bcacfd4085c",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "f13b2cda012582897b5609bf8e677d02a0916f227795bff00bd102d46250970e",
-  "사용법.txt": "f9628f429981878d24e26d4906ac9a2d1e025d6ad9010749ab39773e52250513"
+  "screen.html": "729c0475d90d2d20b4a7a45ccf7df9b65be11c44f4db8d126e16d708b19c0a34",
+  "사용법.txt": "7a46f35bd36e481ba5a81202ffb53009001c18bb0b956f0396a02143db377700"
  }
 }
