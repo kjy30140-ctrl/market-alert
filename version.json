@@ -1,5 +1,5 @@
 {
- "version": 11,
+ "version": 12,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -28,6 +28,9 @@
    "관심종목 탭을 테마별로 묶어 보여줍니다.",
    "관심종목의 테마를 직접 입력할 수 있습니다. 같은 이름의 테마가 있으면 그 묶음에 들어갑니다.",
    "예측 결과의 \"오늘의 변화\" 칸을 없앴습니다."
+  ],
+  "12": [
+   "검색해서 관심종목에 추가하면 검색칸이 저절로 비워집니다."
   ]
  },
  "files": {
@@ -37,7 +40,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "a44ae4a1515c9337a9e04129be80bca5b182992ae96c7d9f14f7247a6c2f303c",
+  "screen.html": "c97575c92e086e15a236a58661ba0eae14a4b754ee8deb2886fb1981b8827944",
   "사용법.txt": "1615e27bfc923bab03e97410ddaf8af99770aa4bd8167a0925534e2679b8130b"
  }
 }
