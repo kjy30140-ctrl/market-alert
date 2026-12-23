@@ -87,6 +87,15 @@ def index_now():
     return r
 
 
+def regular(code, day):
+    """그날 정규장(09:00~15:30)만의 (고가, 저가, 종가, 거래량). 일봉과 현재가에는 16시 이후 거래가 섞인다"""
+    x = json.loads(get("https://api.stock.naver.com/chart/domestic/item/%s/minute5?startDateTime=%s0000&endDateTime=%s2359" % (code, day, day)))
+    r = [i for i in x if "0900" <= i["localDateTime"][8:12] <= "1530"]
+    if not r or not r[-1]["currentPrice"]:
+        return None
+    return (int(max(i["highPrice"] for i in r)), int(min(i["lowPrice"] for i in r)), int(r[-1]["currentPrice"]), int(sum(i["accumulatedTradingVolume"] for i in r)))
+
+
 def krx_closes(rows, pr, base):
     """네이버 일봉의 과거 종가는 넥스트레이드 체결이 섞인 값이라, 다음 날의 '종가-전일대비'로 KRX 종가를 되살린다.
     rows: fchart 일봉, pr: prices() 결과, base: 오늘의 기준가(=마지막 날 KRX 종가)"""
@@ -169,6 +178,36 @@ def year_ban(text):
     """투자경고 해제 공시에 적힌, 1년 초과상승(초장기) 유형으로는 다시 예고하지 않는 마지막 날"""
     m = re.search(r"(\d{4})년\s*(\d+)월\s*(\d+)일\s*\)?\s*까지\s*초장기상승[^.]{0,20}지정예고\s*되지\s*않", text)
     return "%s%02d%02d" % (m[1], int(m[2]), int(m[3])) if m else ""
+
+
+HALT = re.compile(r"(주권)?매매거래\s*정지")
+TITLE = re.compile(r"(\((정정|취소)\))?(\[투자주의\].*|투자(경고|위험)종목.*|(\(예고\))?단기과열종목.*|(주권)?매매거래\s*정지.*)")
+WHEN = re.compile(r"(?:지정일|예고일|정지일|정지일시|해제일시|해제 및|해제되어|다음 종목은|있어)[^\d]{0,6}(20\d\d)[년.\-]\s*(\d+)[월.\-]\s*(\d+)")
+
+
+def disclosures(code):
+    """알림용 공시 목록 [(번호, 일시, 제목, 종류주식 이름)]. 시장경보, 단기과열, 매매거래정지만 (code 는 보통주)"""
+    x = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure?pageSize=50&page=1" % code))
+    out = []
+    for a in x:
+        t = a["title"].strip()
+        m = re.search(r"\(([^()]*우[A-C]?)\s*\)$", t)
+        if (MARKET.search(t) or HALT.search(t)) and "공매도" not in t and "채권" not in t:
+            out.append((a["disclosureId"], a["datetime"], t, re.sub(r"\s", "", m[1]) if m else ""))
+    return out
+
+
+def notice_line(code, no, when, title):
+    """공시 하나를 알림 문장으로. 정정이면 취소인지 단순 정정인지 본문으로 가린다"""
+    text, head, tail = notice_text(code, no), "", ""
+    m = TITLE.search(title)
+    t = m[0] if m else title
+    if t.startswith("(정정)"):
+        t = t[4:]
+        head, tail = ("[취소] ", "\n  앞서 나온 지정·예고가 취소됐습니다") if is_cancel(title, text) else ("[정정] ", "\n  내용만 고친 것이고 지정·예고는 그대로입니다")
+    d = WHEN.search(text)
+    return "%s%s\n  공시 %d/%d %s%s%s" % (head, t, int(when[5:7]), int(when[8:10]), when[11:16],
+                                      ", 적용일 %d/%d" % (int(d[2]), int(d[3])) if d and not tail else "", tail)
 
 
 def notices(code):

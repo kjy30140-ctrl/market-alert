@@ -29,9 +29,10 @@ thead th{border-top:0;color:var(--sub);font-weight:400;font-size:13px;white-spac
 details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:10px}summary{cursor:pointer;font-weight:700}
 .st{padding:2px 0}.now{margin:10px 0}
 #news{margin:0 0 12px}#news ul{margin:6px 0 0;padding-left:20px}
+.tgl{display:grid;gap:6px;margin:0 0 10px 24px}.tgl small{color:var(--sub)}.tgl label:has(input:disabled){opacity:.5}
 progress{width:100%;height:8px}
 </style></head><body><main>
-<header><h1>시장경보 예측기</h1><span id="st" role="status">연결 중</span><button id="snd">소리 켜기</button></header>
+<header><h1>시장경보 예측기</h1><span id="st" role="status">연결 중</span><button id="snd">소리 켜기</button><button id="quit">프로그램 끄기</button></header>
 <div id="news" role="status"></div>
 <div id="msg"></div>
 <nav id="nav"><button data-p="res">예측 결과</button><button data-p="fav">관심종목</button></nav>
@@ -52,13 +53,20 @@ progress{width:100%;height:8px}
 <p><span class="f">연결 상태</span><button type="button" id="fc">텔레그램 연결</button><button type="button" id="ts">시험 전송</button></p>
 <div id="tgs" role="status"></div>
 <p><label class="f" for="iv">갱신 간격(초)</label><input type="number" id="iv" min="20" max="600"><label class="f" for="nr">근접 기준(%)</label><input type="number" id="nr" min="1" max="20"></p>
-<p><span class="sub">전체 종목 보기일 때 알릴 구분:</span><span id="kinds"></span></p>
-<p><label><input type="checkbox" id="on"> 텔레그램 알림 사용</label><label><input type="checkbox" id="tn"> 관심종목은 기준가 근접·확률 20~70%도 텔레그램으로 알림</label></p>
+<p><span class="sub">전체 종목 보기일 때 실시간으로 알릴 구분:</span><span id="kinds"></span></p>
+<p><label><input type="checkbox" id="tg_on"> <b>텔레그램 알림 사용</b></label></p>
+<div class="tgl"><label><input type="checkbox" id="tg_1520"> 15:20 알림 <small>관심종목 중 그때 가격으로 "해당"이거나 예상 확률 70% 이상인 것</small></label>
+<label><input type="checkbox" id="tg_close"> 15:30 마감 알림 <small>관심종목 중 확정된 종가로 "해당"인 것 (거래소 공시 전)</small></label>
+<label><input type="checkbox" id="tg_notice"> 거래소 공시 알림 <small>관심종목에 지정·예고·해제·취소·거래정지 공시가 뜨면 시간에 관계없이 바로</small></label>
+<label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 70% 이상이 되거나 벗어날 때마다</small></label>
+<label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 확률 20~70%도 포함 <small>관심종목만</small></label></div>
 <p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
-<p class="sub">토큰은 이 PC의 settings.json 에만 저장됩니다. 이 파일은 다른 사람에게 보내지 마세요.</p><p class="sub"><span id="vr"></span> <button type="button" id="up">지금 업데이트 확인</button></p></details></section>
+<p class="sub">토큰은 이 PC의 settings.json 에만 저장됩니다. 이 파일은 다른 사람에게 보내지 마세요.</p></details>
+<p class="sub" id="ver"><span id="vr"></span> <button type="button" id="up">지금 업데이트 확인</button> <a href="/api/log" target="_blank">오류 기록 보기</a></p></section>
 </main><script>
 const $=i=>document.getElementById(i),W=n=>n==null?"":n.toLocaleString("ko-KR");
 const G=[["전체",null],["투자경고","경고"],["매매정지","정지"],["단기과열","과열"],["투자주의","주의"]];
+const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
 let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
@@ -72,7 +80,7 @@ function line(r,stock){const tr=el("tr");if(!stock){const n=el("td","nm",r.name+
 function nowTags(box,now){if(!now){box.append(el("span","sub","거래소 공시를 받지 못했습니다"));return}
  if(!now.length)box.append(el("span","sub","없음"));for(const[n,t]of now){const d=el("div","st");d.append(el("span","tag s1",n));if(t)d.append(el("span","sub"," "+t));box.append(d)}}
 function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.reload();return}
- if(!S.upd||S.upd.stale){$("msg").replaceChildren(el("div","warn","예전 버전이 아직 켜져 있습니다. 검은 창을 모두 닫고 실행.bat 을 다시 켜세요."));return}
+ if(!S.upd||S.upd.stale){$("msg").replaceChildren(el("div","warn","파일은 새 버전인데 예전 버전이 아직 켜져 있습니다. 검은 창이 있으면 닫고, 없으면 '프로그램 끄기'를 누른 뒤 실행.bat 을 다시 켜세요."));return}
  $("vr").textContent="버전 "+S.ver+(S.upd.auto?" · "+(S.upd.msg||"새 버전은 자동으로 적용됩니다"):"");$("up").hidden=!S.upd.auto;
  const N=S.upd.news,nw=$("news");nw.replaceChildren();nw.className=N?"stock":"";
  if(N){const t=el("div","top"),z=el("button","","닫기");z.onclick=async()=>{await post("/api/seen");load()};t.append(el("b","","버전 "+N.version+" 업데이트 완료"),z);nw.append(t);if(N.items.length){const l=el("ul");l.append(...N.items.map(x=>el("li","",x)));nw.append(l)}}
@@ -100,10 +108,10 @@ function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.rel
 function beep(){const o=ac.createOscillator(),v=ac.createGain();o.connect(v);v.connect(ac.destination);v.gain.value=.12;o.frequency.value=880;o.start();o.stop(ac.currentTime+.25)}
 $("snd").onclick=()=>{snd=!snd;ac=ac||new AudioContext();ac.resume();if(snd)beep();$("snd").textContent=snd?"소리 끄기":"소리 켜기"};
 for(const b of $("nav").children)b.onclick=()=>{page=b.dataset.p;if(S)draw()};
-let once=false;async function load(){try{S=await(await fetch("/api/state")).json();if(!once){once=true;fill()}draw()}catch(e){$("st").textContent="프로그램이 꺼져 있습니다"}}
-function fill(){const c=S.conf;$("tk").placeholder=c.has_token?"저장됨 (바꿀 때만 입력)":"123456:ABC...";$("iv").value=c.interval;$("nr").value=c.near;$("on").checked=c.tg_on;$("tn").checked=c.tg_low;
+let once=false;async function load(){try{S=await(await fetch("/api/state")).json();if(!once){once=true;fill()}draw()}catch(e){$("st").textContent="프로그램이 꺼져 있습니다. 켜려면 실행.bat을 두 번 누르세요."}}
+function fill(){const c=S.conf;$("tk").placeholder=c.has_token?"저장됨 (바꿀 때만 입력)":"123456:ABC...";$("iv").value=c.interval;$("nr").value=c.near;for(const k of TG)$(k).checked=c[k];tgd();
  $("kinds").replaceChildren(...G.slice(1).map(([n,g])=>{const l=el("label"),i=el("input");i.type="checkbox";i.value=g;i.checked=c.kinds.includes(g);l.append(i," "+n+"  ");return l}))}
-async function save(){const r=await post("/api/conf",{token:$("tk").value,interval:$("iv").value,near:$("nr").value,tg_on:$("on").checked,tg_low:$("tn").checked,kinds:[...$("kinds").querySelectorAll("input:checked")].map(i=>i.value)});if(!r.ok){$("fm").textContent=r.error;return false}if($("tk").value){$("tk").value="";$("tk").placeholder="저장됨 (바꿀 때만 입력)"}return true}
+async function save(){const r=await post("/api/conf",{token:$("tk").value,interval:$("iv").value,near:$("nr").value,...Object.fromEntries(TG.map(k=>[k,$(k).checked])),kinds:[...$("kinds").querySelectorAll("input:checked")].map(i=>i.value)});if(!r.ok){$("fm").textContent=r.error;return false}if($("tk").value){$("tk").value="";$("tk").placeholder="저장됨 (바꿀 때만 입력)"}return true}
 $("f").onsubmit=async e=>{e.preventDefault();if(await save()){$("fm").textContent="저장했습니다";load()}};
 $("fc").onclick=async()=>{if(!await save())return;const r=await post("/api/chat");$("fm").textContent=r.ok?"":r.error;load()};
 function tgs(){const t=S.tg,c=S.conf,d=$("tgs");d.className="";
@@ -114,7 +122,9 @@ function tgs(){const t=S.tg,c=S.conf,d=$("tgs");d.className="";
  if(t.left){d.className="warn";d.replaceChildren("지금 핸드폰 텔레그램에서 ",a," 을(를) 검색해 아무 말이나 보내세요. 받으면 자동으로 연결됩니다. ("+t.left+"초 남음)")}
  else if(c.chat)d.replaceChildren(el("span","tag s2","연결됨")," 봇 ",a,c.chat_name?" · 받는 대화: "+c.chat_name:"");
  else d.replaceChildren("아직 연결되지 않았습니다. \"텔레그램 연결\"을 누르고 ",a," 봇에게 아무 말이나 보내세요.")}
+let qt=0;$("quit").onclick=async()=>{const b=$("quit");if(!qt){b.textContent="한 번 더 누르면 꺼집니다";qt=setTimeout(()=>{qt=0;b.textContent="프로그램 끄기"},4000);return}clearTimeout(qt);qt=0;b.textContent="프로그램 끄기";await post("/api/quit").catch(()=>{});setTimeout(load,1000)};
 $("up").onclick=async()=>{await post("/api/update");load()};
+for(const k of TG)$(k).onchange=async()=>{tgd();if(await save())$("fm").textContent="저장했습니다"};
 $("ts").onclick=async()=>{if(!await save())return;const r=await post("/api/test");$("fm").textContent=r.ok?"텔레그램을 확인하세요":"실패: "+r.error};
 let tm,sq=0;const opened=new Set();async function find(){const v=$("q").value.trim(),my=++sq;if(!v){$("found").replaceChildren();return}
  const R=await(await fetch("/api/find?q="+encodeURIComponent(v))).json();if(my!==sq)return;

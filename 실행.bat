@@ -20,7 +20,7 @@ if errorlevel 1 goto fail
 del python.zip
 :run
 %PY% run.py
-pause
+if errorlevel 1 pause
 exit /b
 :fail
 if exist python.zip del python.zip
