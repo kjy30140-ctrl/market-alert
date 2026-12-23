@@ -4,7 +4,7 @@ import bisect
 import rules as K
 import data as D
 
-NONE = dict(notice=set(), caution=set(), release=set(), warn=[], risk=[], halt=set(), oh={}, ohgap={}, acct=[])
+NONE = dict(notice=set(), caution=set(), release=set(), warn=[], risk=[], halt=set(), oh={}, ohgap={}, acct=[], yearban="")
 
 P_YEAR = .15       # 1년 초과상승 200% 유형이 가격을 채웠을 때 지정예고된 대략의 비율 (최근 8거래일 17건 중 3건)
 
@@ -48,7 +48,7 @@ class Engine:
         E = self.E.get(c)
         known, E = E is not None, E or NONE      # 공시를 못 받은 종목은 종가로 재계산한 추정 상태를 쓴다
         s = dict(warn=self.active(E["warn"]), risk=self.active(E["risk"]), types=set(), release=None, cdays=0, oh=("", 0, 0), gap="",
-                 halt=E["halt"], known=known,
+                 halt=E["halt"], known=known, yearban=E["yearban"],
                  y1=E["acct"].count(q.d[-1]) if q.d else 0, y5=sum(E["acct"].count(d) for d in q.d[-5:]))
         spans = E["warn"] + E["risk"]
         # 투자경고 지정예고 (최근 10거래일)
@@ -199,7 +199,7 @@ class Engine:
                 des = K.warn_redesignate(q, px, *s["release"], near)
             out += des
             if not any(r["status"] == K.HIT for r in des):
-                n = K.warn_notice(q, px, s["cdays"], top, near, idx)
+                n = K.warn_notice(q, px, s["cdays"], top, near, () if self.day <= s["yearban"] else idx)
                 if s["types"]:        # 이미 예고 중이면 새로운 유형으로 다시 예고될 때만
                     n = [r for r in n if r["status"] == K.HIT and set(K.notice_types(q, px)) - s["types"]]
                 out += n

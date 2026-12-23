@@ -150,10 +150,44 @@ def history(L, day, cache_dir, progress, workers=12):
 
 
 # ------------------------------------------------------------- 거래소 공시 (코스콤 제공, 네이버 증권 경유)
+MARKET = re.compile(r"투자주의\]|투자(경고|위험)종목|단기과열종목|매매거래정지\s*예고|정지\s*및\s*재개")
+
+
+def notice_text(code, no):
+    """공시 본문 (태그와 표 선을 뺀 글)"""
+    t = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure/%s" % (code, no)))["disclosure"]["contents"]
+    return re.sub(r"[\s|]+", " ", re.sub(r"<!--.*?-->|<[^>]+>|&nbsp;", "", t, flags=re.S))
+
+
+def is_cancel(title, text):
+    """(정정) 공시가 지정·예고를 없던 일로 하는 것인지. 문구만 고친 정정이면 False"""
+    head = text.split("다음 종목은")[0]             # 정정 내용. 그 뒤에는 원래 공시가 그대로 붙어 있다
+    return bool(re.search(r"예고\s*(에서\s*)?제외|취소|철회", head) or ("단기과열" in title and re.search(r"지정\s*해제", head)))
+
+
+def year_ban(text):
+    """투자경고 해제 공시에 적힌, 1년 초과상승(초장기) 유형으로는 다시 예고하지 않는 마지막 날"""
+    m = re.search(r"(\d{4})년\s*(\d+)월\s*(\d+)일\s*\)?\s*까지\s*초장기상승[^.]{0,20}지정예고\s*되지\s*않", text)
+    return "%s%02d%02d" % (m[1], int(m[2]), int(m[3])) if m else ""
+
+
 def notices(code):
-    """[(공시일, 제목)] 최신 것부터"""
+    """[(공시일, 제목)] 최신 것부터. 정정 공시는 본문을 읽어 취소면 제목의 (정정)을 (취소)로 바꾼다"""
     x = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure?pageSize=50&page=1" % code))
-    return [(a["datetime"][:10].replace("-", ""), a["title"].strip()) for a in x]
+    since, out = (now() - timedelta(days=100)).strftime("%Y%m%d"), []
+    for a in x:
+        day, title = a["datetime"][:10].replace("-", ""), a["title"].strip()
+        if day >= since and MARKET.search(title) and "공매도" not in title:
+            if "(정정)" in title:
+                if is_cancel(title, notice_text(code, a["disclosureId"])):
+                    title = title.replace("(정정)", "(취소)")
+            elif "투자경고종목 지정해제" in title:
+                ban = year_ban(notice_text(code, a["disclosureId"]))
+                if ban:
+                    m = re.search(r"\([^()]*우[A-C]?\)$", title)
+                    out.append((day, "초장기예고제외 " + ban + (m[0] if m else "")))
+        out.append((day, title))
+    return out
 
 
 def alert(code):
@@ -165,7 +199,7 @@ def alert(code):
 def parse_notices(items, pref_name, next_day):
     """한 종목의 지정 이력. 공시는 장 마감 뒤에 나오고 효력은 다음 거래일부터다.
     pref_name: 종류주식이면 그 종목명 (보통주 공시 목록에 '...(종목명)' 으로 섞여 나온다)"""
-    e = dict(notice=set(), caution=set(), release=set(), warn=[], risk=[], halt=set(), oh={}, ohgap={}, acct=[], why={}, haltnotice=set())
+    e = dict(notice=set(), caution=set(), release=set(), warn=[], risk=[], halt=set(), oh={}, ohgap={}, acct=[], why={}, haltnotice=set(), yearban="")
     norm = lambda s: re.sub(r"\s", "", s)
     for day, title in sorted(items, key=lambda x: x[0]):
         m = re.search(r"\(([^()]*우[A-C]?)\)$", title)
@@ -178,7 +212,23 @@ def parse_notices(items, pref_name, next_day):
             if not any(a == eff and b == "99999999" for a, b in e[k]):
                 close(k)
                 e[k].append((eff, "99999999"))
-        if "공매도" in t:
+        if "공매도" in t or "(정정)" in t:         # 문구만 고친 정정은 원래 공시가 그대로 유효하다
+            continue
+        if t.startswith("초장기예고제외"):
+            e["yearban"] = max(e["yearban"], t[7:15])
+            continue
+        if "(취소)" in t:                       # 바로 앞의 같은 공시를 없던 일로 한다
+            if "단기과열종목" in t:
+                g = e["ohgap" if "괴리율" in t else "oh"]
+                g.pop(max(g, default=""), None)
+            elif "매매거래정지예고" in t:
+                e["haltnotice"].discard(max(e["haltnotice"], default=""))
+            elif "지정예고" in t:
+                k = e.setdefault("risknotice", set()) if "투자위험" in t else e["notice"]
+                k.discard(max(k, default=""))
+            elif "해제" not in t:
+                k = "risk" if "투자위험" in t else "warn"
+                e[k] = [s for s in e[k] if s[1] != "99999999"]
             continue
         if "단기과열종목" in t:
             e["ohgap" if "괴리율" in t else "oh"][day] = "연장" if "연장" in t else "예고" if "지정예고" in t else "지정"

@@ -479,6 +479,7 @@ class Updater(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
         self.version, self.msg, self.wake = U.local()["version"], "", threading.Event()
+        self.news = U.news()
         self.auto = bool(U.local().get("source")) and os.environ.get("MARKET_RUN") == "1"
 
     def run(self):
@@ -530,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             c = m.conf
             with m.lock:
-                return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
+                return self.reply(dict(st=m.st, rows=m.rows, log=m.log[:60], total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
                                        conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"],
                                                  tg_on=c["tg_on"], tg_low=c["tg_low"], kinds=c["kinds"], scope=c["scope"],
@@ -580,6 +581,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(ok=False, error="먼저 봇 토큰을 넣으세요."))
             m.tg_err = ""
             m.tg.link()
+            return self.reply(dict(ok=True))
+        if self.path == "/api/seen":
+            U.seen()
+            self.upd.news = None
             return self.reply(dict(ok=True))
         if self.path == "/api/update":
             self.upd.msg = "확인하는 중입니다"

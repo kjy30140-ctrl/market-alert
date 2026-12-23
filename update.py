@@ -30,6 +30,29 @@ def skipped():
         return 0
 
 
+def news():
+    """업데이트된 뒤 아직 닫지 않았으면 바뀐 내용"""
+    me = local()
+    try:
+        was = json.loads(read(path("cache", "old", "version.json")))["version"]
+    except (OSError, ValueError, KeyError):
+        return None
+    try:
+        seen = int(read(path("cache", "seen_version")))
+    except (OSError, ValueError):
+        seen = 0
+    if not max(was, seen) < me["version"]:
+        return None
+    log = me.get("log", {})
+    return dict(version=me["version"], items=[x for v in sorted(log, key=int, reverse=True) if was < int(v) <= me["version"] for x in log[v]])
+
+
+def seen():
+    os.makedirs(path("cache"), exist_ok=True)
+    with open(path("cache", "seen_version"), "w") as f:
+        f.write(str(local()["version"]))
+
+
 def fetch(url, limit=5_000_000):
     if not url.startswith("https://"):
         raise ValueError("https 주소가 아님")

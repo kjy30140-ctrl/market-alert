@@ -28,9 +28,11 @@ thead th{border-top:0;color:var(--sub);font-weight:400;font-size:13px;white-spac
 #log div{padding:3px 0}form p{margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}form .f{width:130px;color:var(--sub)}
 details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:10px}summary{cursor:pointer;font-weight:700}
 .st{padding:2px 0}.now{margin:10px 0}
+#news{margin:0 0 12px}#news ul{margin:6px 0 0;padding-left:20px}
 progress{width:100%;height:8px}
 </style></head><body><main>
 <header><h1>시장경보 예측기</h1><span id="st" role="status">연결 중</span><button id="snd">소리 켜기</button></header>
+<div id="news" role="status"></div>
 <div id="msg"></div>
 <nav id="nav"><button data-p="res">예측 결과</button><button data-p="fav">관심종목</button></nav>
 <input type="text" id="q" placeholder="종목명 또는 종목코드로 바로 확인" aria-label="종목 검색" autocomplete="off">
@@ -72,6 +74,8 @@ function nowTags(box,now){if(!now){box.append(el("span","sub","거래소 공시�
 function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.reload();return}
  if(!S.upd||S.upd.stale){$("msg").replaceChildren(el("div","warn","예전 버전이 아직 켜져 있습니다. 검은 창을 모두 닫고 실행.bat 을 다시 켜세요."));return}
  $("vr").textContent="버전 "+S.ver+(S.upd.auto?" · "+(S.upd.msg||"새 버전은 자동으로 적용됩니다"):"");$("up").hidden=!S.upd.auto;
+ const N=S.upd.news,nw=$("news");nw.replaceChildren();nw.className=N?"stock":"";
+ if(N){const t=el("div","top"),z=el("button","","닫기");z.onclick=async()=>{await post("/api/seen");load()};t.append(el("b","","버전 "+N.version+" 업데이트 완료"),z);nw.append(t);if(N.items.length){const l=el("ul");l.append(...N.items.map(x=>el("li","",x)));nw.append(l)}}
  tgs();const s=S.st,run=s.phase==="감시 중",mk={OPEN:"장중",CLOSE:"장 마감",PREOPEN:"개장 전"}[s.market]||s.market;
  $("st").textContent=run?`${mk} · ${s.time} 갱신 · ${W(S.total)}종목`:s.phase+(s.total?` ${s.done}/${s.total}`:"");
  const only=S.conf.scope==="watch";
