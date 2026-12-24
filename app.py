@@ -416,56 +416,32 @@ class Monitor(threading.Thread):
         return dict(r, code=c, name=i["name"], market=i["market"], px=i["px"], chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0,
                     gap=None if g is None else round(g * 100, 2), group=group(r["kind"]))
 
-    # -- 알림: 새로 해당되거나, 해당이었다가 벗어난 것만
+    # -- 알림: 장중에는 종목과 지정 종류마다 하루 한 번만. sent 는 텔레그램으로 이미 알린 것
     def load_sent(self, day):
         self.sent = {}
         try:
             with open(os.path.join(CACHE, "sent.json"), encoding="utf-8") as f:
                 x = json.load(f)
             if x["day"] == day:
-                self.sent = x["sent"]
+                self.sent = {k: v for k, v in x["sent"].items() if self.conf["tg_low"] or v not in (K.NEAR, K.MAYBE)}      # 버전 16까지는 보내지 않은 것도 적었다
         except (OSError, ValueError, KeyError):
             pass
 
     def notify(self, rows, status, day):
-        w, new, cur = set(self.conf["watch"]), [], {}
-        lvl = {K.HIT: 4, K.HIGH: 3, K.NEAR: 2, K.MAYBE: 1}      # 이미 알린 것보다 확실해졌을 때만 다시 알린다
-        close = {r["code"] + "|" + r["kind"] for r in rows if r["status"] == K.NEAR and r["gap"] is not None and r["gap"] <= 1}
-        for r in rows:
-            k = r["code"] + "|" + r["kind"]
-            if r["status"] == K.HIT or (r["status"] in (K.HIGH, K.NEAR, K.MAYBE) and r["code"] in w):
-                if k in cur:                    # 같은 구분이 여러 줄이면 가장 확실한 것 하나만 (rows 는 확실한 순)
-                    continue
-                cur[k] = r["status"]
-            else:
-                continue
-            old = self.sent.get(k)
-            old = K.HIGH if old == "가능성 높음" else old      # 버전 7까지의 이름
-            if lvl[r["status"]] > lvl.get(old, 0):
-                new.append((r["status"], r))
-        for k, v in list(self.sent.items()):
-            if v == K.HIT and cur.get(k) != K.HIT:
-                if k in close:                  # 기준가 1% 안에서 오르내릴 때는 알림을 되풀이하지 않는다
-                    cur[k] = K.HIT
-                    continue
-                c, kind = k.split("|")
-                if c in self.L and (self.scope == "all" or c in w):
-                    new.append(("벗어남", dict(code=c, name=self.L[c]["name"], kind=kind, px=self.L[c]["px"], target=None, why="", group=group(kind), gap=None)))
-                self.sent[k] = "벗어남"
-        for k, v in cur.items():
-            if K.HIT in (v, self.sent.get(k)) or lvl[v] > lvl.get(self.sent.get(k), 0):
-                self.sent[k] = v
+        w = set(self.conf["watch"])
         t = D.now().strftime("%H:%M")
-        ok = lambda r: r["code"] in w               # 전체 종목을 보고 있어도 텔레그램은 관심종목만
         price = lambda r: "%s원%s" % (format(r["px"], ","), ", 기준가 %s원" % format(r["target"], ",") if r["target"] else "")
         prob = lambda r: ", 예상 확률 %d%%" % r["prob"] if r.get("prob") is not None else ""
         c, today = self.conf, day == D.now().strftime("%Y%m%d")
-        mine = [r for r in rows if r["code"] in w]
+        mine = [r for r in rows if r["code"] in w]  # 전체 종목을 보고 있어도 텔레그램은 관심종목만
+        key, mark = lambda r: r["code"] + "|" + r["kind"], {}
         done, msg = "", ""
         if today and w and status == "OPEN" and "15:20" <= t < "15:30" and not self.sent.get("_1520"):
             done = "_1520"
             if c["tg_1520"]:
-                L = ["[%s] %s %s\n  현재 %s%s" % (r["status"], r["name"], r["kind"], price(r), prob(r)) for r in mine if r["status"] in (K.HIT, K.HIGH)]
+                now = [r for r in mine if r["status"] in (K.HIT, K.HIGH)]
+                L = ["[%s] %s %s\n  현재 %s%s" % (r["status"], r["name"], r["kind"], price(r), prob(r)) for r in now]
+                mark = {key(r): r["status"] for r in now}
                 msg = "[15:20 알림] 지금 가격으로 마감하면 새로 지정될 수 있는 관심종목\n" + ("\n".join(L) or "없음")
         elif today and w and status == "CLOSE" and t >= "15:31" and not self.sent.get("_final"):
             done = "_final"
@@ -473,16 +449,24 @@ class Monitor(threading.Thread):
                 L = ["%s %s\n  종가 %s" % (r["name"], r["kind"], price(r)) for r in mine if r["status"] == K.HIT]
                 msg = "[마감 알림] 15:30 종가로 공개 요건을 모두 채운 관심종목\n" + ("\n".join(L) + "\n아직 거래소 공시가 나온 것은 아닙니다." if L else "없음")
         quiet, self.quiet = self.quiet, False
-        if not msg and c["tg_live"] and not quiet:
-            L = ["[%s] %s %s\n  현재 %s%s" % (s, r["name"], r["kind"], price(r), prob(r)) for s, r in new
-                 if ok(r) and (s in (K.HIT, K.HIGH, "벗어남") or c["tg_low"])]
+        if not msg and c["tg_live"] and status == "OPEN":
+            new = {}
+            for r in mine:                          # rows 는 확실한 순이라, 같은 종류가 여러 줄이면 가장 확실한 것 하나만
+                if key(r) not in self.sent and (r["status"] in (K.HIT, K.HIGH) or c["tg_low"] and r["status"] in (K.NEAR, K.MAYBE)):
+                    new.setdefault(key(r), r)
+            mark = {k: r["status"] for k, r in new.items()}
+            L = ["[%s] %s %s\n  현재 %s%s" % (r["status"], r["name"], r["kind"], price(r), prob(r)) for r in new.values() if r["status"] == K.HIT or not quiet]
             if L:
-                msg = ("%s 현재가로 마감할 경우" % t if status == "OPEN" else "15:30 종가 기준") + "\n" + "\n".join(L)
+                msg = "%s 현재가로 마감할 경우\n" % t + "\n".join(L)
         good = True
-        if msg and c["tg_on"] and c["token"] and c["chat"]:
+        if not (c["tg_on"] and c["token"] and c["chat"]):
+            mark = {}
+        elif msg:
             r = self.tg.send(msg)
             good = bool(r.get("ok"))
             self.tg_err = "" if good else korean(r)
+        if good:
+            self.sent.update(mark)
         if done and good:                       # 못 보냈으면 다음 번에 다시 보낸다
             self.sent[done] = "1"
         os.makedirs(CACHE, exist_ok=True)

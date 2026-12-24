@@ -1,5 +1,5 @@
 {
- "version": 16,
+ "version": 17,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -45,10 +45,13 @@
   ],
   "16": [
    "\"프로그램 끄기\"를 누르면 브라우저 탭도 함께 닫힙니다. 브라우저가 막으면 꺼졌다는 안내 화면이 나옵니다."
+  ],
+  "17": [
+   "장중 실시간 알림은 같은 종목의 같은 지정 종류에 대해 하루 한 번만 보냅니다. 벗어나거나 다시 해당돼도 또 보내지 않고, 15:20 알림과 마감 알림은 그대로 보냅니다."
   ]
  },
  "files": {
-  "app.py": "e7a8e63e42e67c8d69bd75467e242e84ae0e7ae0bc86ff12193ee0c64ee3b695",
+  "app.py": "54e712e1b99829fe8f8465cf0b1e5dc52070981a9fe3e9247ad94f7f13e8ff9c",
   "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
   "dart.py": "641ed047a334843e096349551814568a80ee58b04488e5421b9c7f0923079910",
   "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
@@ -56,7 +59,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "607b77bff33eb3777a5fb4ab6fe1c81fcfca23086f00d0843f1118a72bc5d3d0",
-  "사용법.txt": "5efd1c651f3859b468cd253b247dbb35823f1ba8d613fd5fc8a89d6a15e62770"
+  "screen.html": "371c04a16dc7ca0e8bd154e8785c9f72b51ab1aac54c7714054c5b0ab1693eda",
+  "사용법.txt": "090f539b54a09a2cba37ec2447ee4d716f9bc23fb5026584443fcdd256e7c0bc"
  }
 }
