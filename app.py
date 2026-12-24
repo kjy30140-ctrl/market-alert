@@ -416,7 +416,7 @@ class Monitor(threading.Thread):
         return dict(r, code=c, name=i["name"], market=i["market"], px=i["px"], chg=round((i["px"] / i["base"] - 1) * 100, 2) if i["base"] else 0,
                     gap=None if g is None else round(g * 100, 2), group=group(r["kind"]))
 
-    # -- 알림: 장중에는 종목과 지정 종류마다 하루 한 번만. sent 는 텔레그램으로 이미 알린 것
+    # -- 알림: 장중에는 종목과 지정 종류마다, 이미 알린 것보다 확실해졌을 때만. sent 는 텔레그램으로 알린 가장 확실한 단계
     def load_sent(self, day):
         self.sent = {}
         try:
@@ -435,13 +435,15 @@ class Monitor(threading.Thread):
         c, today = self.conf, day == D.now().strftime("%Y%m%d")
         mine = [r for r in rows if r["code"] in w]  # 전체 종목을 보고 있어도 텔레그램은 관심종목만
         key, mark = lambda r: r["code"] + "|" + r["kind"], {}
+        rank = {K.MAYBE: 1, K.NEAR: 2, K.HIGH: 3, "가능성 높음": 3, K.HIT: 4, "벗어남": 4}      # 벗어남: 버전 16까지 해당으로 알린 뒤 적던 값
+        up = lambda k, s: rank[s] > rank.get(self.sent.get(k), 0)
         done, msg = "", ""
         if today and w and status == "OPEN" and "15:20" <= t < "15:30" and not self.sent.get("_1520"):
             done = "_1520"
             if c["tg_1520"]:
                 now = [r for r in mine if r["status"] in (K.HIT, K.HIGH)]
                 L = ["[%s] %s %s\n  현재 %s%s" % (r["status"], r["name"], r["kind"], price(r), prob(r)) for r in now]
-                mark = {key(r): r["status"] for r in now}
+                mark = {key(r): r["status"] for r in reversed(now)}     # 같은 종류가 여러 줄이면 앞의 확실한 것
                 msg = "[15:20 알림] 지금 가격으로 마감하면 새로 지정될 수 있는 관심종목\n" + ("\n".join(L) or "없음")
         elif today and w and status == "CLOSE" and t >= "15:31" and not self.sent.get("_final"):
             done = "_final"
@@ -452,7 +454,7 @@ class Monitor(threading.Thread):
         if not msg and c["tg_live"] and status == "OPEN":
             new = {}
             for r in mine:                          # rows 는 확실한 순이라, 같은 종류가 여러 줄이면 가장 확실한 것 하나만
-                if key(r) not in self.sent and (r["status"] in (K.HIT, K.HIGH) or c["tg_low"] and r["status"] in (K.NEAR, K.MAYBE)):
+                if up(key(r), r["status"]) and (r["status"] in (K.HIT, K.HIGH) or c["tg_low"] and r["status"] in (K.NEAR, K.MAYBE)):
                     new.setdefault(key(r), r)
             mark = {k: r["status"] for k, r in new.items()}
             L = ["[%s] %s %s\n  현재 %s%s" % (r["status"], r["name"], r["kind"], price(r), prob(r)) for r in new.values() if r["status"] == K.HIT or not quiet]
@@ -466,7 +468,9 @@ class Monitor(threading.Thread):
             good = bool(r.get("ok"))
             self.tg_err = "" if good else korean(r)
         if good:
-            self.sent.update(mark)
+            if msg and done == "_1520":             # 15:20 알림에 적은 상태를 새 기준으로, 마감까지 더 확실해진 것만 알린다
+                self.sent = {}
+            self.sent.update({k: s for k, s in mark.items() if up(k, s)})
         if done and good:                       # 못 보냈으면 다음 번에 다시 보낸다
             self.sent[done] = "1"
         os.makedirs(CACHE, exist_ok=True)

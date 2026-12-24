@@ -1,5 +1,5 @@
 {
- "version": 17,
+ "version": 18,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -48,10 +48,13 @@
   ],
   "17": [
    "장중 실시간 알림은 같은 종목의 같은 지정 종류에 대해 하루 한 번만 보냅니다. 벗어나거나 다시 해당돼도 또 보내지 않고, 15:20 알림과 마감 알림은 그대로 보냅니다."
+  ],
+  "18": [
+   "장중에 \"가능성\"으로 알린 종목이 \"해당\"으로 바뀌면 한 번 더 알립니다. 같은 알림은 계속 하루 한 번만 보냅니다."
   ]
  },
  "files": {
-  "app.py": "54e712e1b99829fe8f8465cf0b1e5dc52070981a9fe3e9247ad94f7f13e8ff9c",
+  "app.py": "6705c1e74be91b7c37e9a89595fdf2528ff863ac94fabd86ac800e02ca52eb23",
   "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
   "dart.py": "641ed047a334843e096349551814568a80ee58b04488e5421b9c7f0923079910",
   "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
@@ -59,7 +62,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "371c04a16dc7ca0e8bd154e8785c9f72b51ab1aac54c7714054c5b0ab1693eda",
-  "사용법.txt": "090f539b54a09a2cba37ec2447ee4d716f9bc23fb5026584443fcdd256e7c0bc"
+  "screen.html": "1839d9e197966fe9ee1ec60e1a28842062d94f4669729ae6556018fe267101f0",
+  "사용법.txt": "d23e6b73437526b69071d6166e72e1b4996cb9f0e57adbcb83d76a7b69ccc9a4"
  }
 }
