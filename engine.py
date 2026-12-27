@@ -195,8 +195,9 @@ class Engine:
                 out += K.warn_designate(q, px, t, idx, top, near, risk=True)
         else:
             des = K.warn_designate(q, px, s["types"], idx, top, near) if s["types"] else []
-            if s["release"]:
-                des = K.warn_redesignate(q, px, *s["release"], near)
+            if s["release"]:                    # 해제 뒤 10일 안에도 새로 지정예고가 나오면 예고에 따른 지정이 함께 살아 있다
+                des = des + K.warn_redesignate(q, px, *s["release"], near)
+                des = [r for r in des if r["status"] == K.HIT][:1] or des
             out += des
             if not any(r["status"] == K.HIT for r in des):
                 n = K.warn_notice(q, px, s["cdays"], top, near, () if self.day <= s["yearban"] else idx)
