@@ -436,7 +436,7 @@ class Monitor(threading.Thread):
         mine = [r for r in rows if r["code"] in w]  # 전체 종목을 보고 있어도 텔레그램은 관심종목만
         key, mark = lambda r: r["code"] + "|" + r["kind"], {}
         rank = {K.MAYBE: 1, K.NEAR: 2, K.HIGH: 3, "가능성 높음": 3, K.HIT: 4, "벗어남": 4}      # 벗어남: 버전 16까지 해당으로 알린 뒤 적던 값
-        up = lambda k, s: rank[s] > rank.get(self.sent.get(k), 0)
+        up = lambda k, s: rank.get(s, 0) > rank.get(self.sent.get(k), 0)
         done, msg = "", ""
         if today and w and status == "OPEN" and "15:20" <= t < "15:30" and not self.sent.get("_1520"):
             done = "_1520"

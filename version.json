@@ -1,5 +1,5 @@
 {
- "version": 19,
+ "version": 20,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -54,10 +54,13 @@
   ],
   "19": [
    "투자경고가 해제된 지 10거래일이 안 된 종목이 새로 투자경고 지정예고를 받으면, 예고에 따른 지정 가능성을 빠뜨리던 오류를 고쳤습니다. (12/24 안랩)"
+  ],
+  "20": [
+   "관심종목에 조건을 채우지 않은 종목이 하나라도 있으면 장중 실시간 텔레그램 알림이 나가지 않던 오류를 고쳤습니다. (버전 18, 19)"
   ]
  },
  "files": {
-  "app.py": "6705c1e74be91b7c37e9a89595fdf2528ff863ac94fabd86ac800e02ca52eb23",
+  "app.py": "7d93cb20d72a1b38f0dd7da952536caf5b45526a07b552bc250416d2298ad1c4",
   "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
   "dart.py": "641ed047a334843e096349551814568a80ee58b04488e5421b9c7f0923079910",
   "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
