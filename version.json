@@ -1,5 +1,5 @@
 {
- "version": 20,
+ "version": 21,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -57,18 +57,25 @@
   ],
   "20": [
    "관심종목에 조건을 채우지 않은 종목이 하나라도 있으면 장중 실시간 텔레그램 알림이 나가지 않던 오류를 고쳤습니다. (버전 18, 19)"
+  ],
+  "21": [
+   "관심종목 탭 아래에 \"다가오는 일정\"이 생겼습니다. 보호예수 해제, 전환사채 등의 납입일과 전환청구 시작일, 신주 상장, 유상증자·무상증자 일정을 공시와 상장 서류에서 미리 뽑아 보여줍니다.",
+   "같은 일정을 일주일 전과 바로 앞 거래일에 텔레그램으로 알립니다. 텔레그램·알림 설정의 \"다가오는 일정 알림\"으로 끌 수 있습니다.",
+   "봇에게 \"일정\"이라고 보내면 90일 안의 일정을 답합니다.",
+   "처음 켰을 때는 지난 공시를 읽느라 종목마다 몇 초에서 1분쯤 걸립니다."
   ]
  },
  "files": {
-  "app.py": "7d93cb20d72a1b38f0dd7da952536caf5b45526a07b552bc250416d2298ad1c4",
-  "capital.py": "039120e458edfcc14e0a81b31201bf46b7e29094391de21e3b88a92d94f6e5b2",
-  "dart.py": "641ed047a334843e096349551814568a80ee58b04488e5421b9c7f0923079910",
-  "data.py": "38016094994eb05bfa36a4ef0f6e6fdc402f32b50572ee20c98877c0b704e57b",
+  "app.py": "ff0735b9438c77da617e0d5869192610f623e22bd14e6ea2963b204ee59e8b33",
+  "capital.py": "3e3e96dffba4f9bbde2dade245c39188c3b130c8461d99fd35bdadf351a3f8bc",
+  "dart.py": "52a1fe52a957fc08d8843ec850475791797e73c2055e498d299b6bb0f17a680f",
+  "plan.py": "e1dcb69754e29939147e244b7b98ec9f755cfefc7d25f626ef69bcaa461f068d",
+  "data.py": "8957634f4a7f6e0c29de9cc15d3e051ad6b42f0bfcaf45fc30ac009c8b68bb3c",
   "engine.py": "869f4b42c0e94b1e2842090f71bc1b6010d2befa4b28bcaf535c3de6d70edff5",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "1839d9e197966fe9ee1ec60e1a28842062d94f4669729ae6556018fe267101f0",
-  "사용법.txt": "d23e6b73437526b69071d6166e72e1b4996cb9f0e57adbcb83d76a7b69ccc9a4"
+  "screen.html": "7fc370f94f24040929c4c28e908d9340909b525c0440d3d21b1ae451d3e2122c",
+  "사용법.txt": "cca3fe3511852808574bf9fb9a526f4964f785a08da89e82394e9b05476a340d"
  }
 }

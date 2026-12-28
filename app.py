@@ -8,16 +8,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dart as DT
 import data as D
+import capital as C
 import engine as G
+import plan as P
 import rules as K
 import update as U
 
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_all=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_all=True, tg_plan=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
 
-TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_all", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
+TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_all", "tg_plan", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
 
 def load_conf():
@@ -115,7 +117,8 @@ HELP = """종목명이나 종목코드를 보내면 지금 결과를 알려드�
 자세히 소마젠 - 나머지 요건과 기준가까지
 추가 소마젠 - 관심종목에 넣기
 빼기 소마젠 - 관심종목에서 빼기
-목록 - 관심종목 전체 결과"""
+목록 - 관심종목 전체 결과
+일정 - 관심종목의 다가오는 일정"""
 
 
 class Bot(threading.Thread):
@@ -193,6 +196,8 @@ class Bot(threading.Thread):
         if text.lstrip("/") in ("목록", "관심종목"):
             L = [("■ %s\n\n" % g if m.themes.ready or g != "테마 없음" else "") + "\n\n".join(self.show(x) for c in cs for x in m.lookup(c)[:1]) for g, cs in m.themes.group(m.conf["watch"])]
             return "\n\n".join(L) or "관심종목이 없습니다. \"추가 종목명\"으로 넣을 수 있습니다."
+        if text.lstrip("/") == "일정":
+            return m.plan.show()
         cmd, word = (w[0], w[1]) if len(w) == 2 and w[0] in ("추가", "빼기", "삭제", "자세히") else ("", text.lstrip("/"))
         hit = m.search(word)
         if not hit:
@@ -248,6 +253,7 @@ class Monitor(threading.Thread):
         self.st = dict(phase="시작하는 중", done=0, total=0, error="", market="", day="", time="", notice=0)
         self.sent, self.tg_err, self.scope = {}, "", conf["scope"]
         self.quiet, self.themes = False, Themes(conf)
+        self.plan = Plan(self)
         self.closed = ("", {})                  # 정규장 마감 직후의 가격 (날짜, 종목별 값)
         self.wake = threading.Event()
 
@@ -767,6 +773,154 @@ class Notices(threading.Thread):
             json.dump({x: v[-120:] for x, v in self.seen.items()}, f)
 
 
+class Plan(threading.Thread):
+    """관심종목의 다가오는 일정. 공시마다 한 번만 읽어 저장하고, 30분마다 새 공시를 확인한다"""
+    PATH = os.path.join(CACHE, "plan.json")
+
+    def __init__(self, mon):
+        super().__init__(daemon=True)
+        self.m, self.ev = mon, {}               # ev: 보통주 코드 -> [(날, 구분, 내용)]
+        try:
+            self.d = json.loads(U.read(self.PATH))
+        except (OSError, ValueError):
+            self.d = {}
+        if self.d.get("ver") != P.VER:          # 보낸 기록은 남긴다
+            self.d = dict(ver=P.VER, stock={}, sent=self.d.get("sent", {}))
+        for k in self.d["stock"]:
+            self.collect(k)
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+                self.notify()
+            except Exception as e:
+                print("일정 확인 실패:", type(e).__name__)
+            time.sleep(20)
+
+    def codes(self):
+        """{보통주 코드: 화면에 쓸 관심종목 코드}"""
+        L, out = self.m.L, {}
+        for x in list(self.m.conf["watch"]):
+            if x in L:
+                k = x[:5] + "0" if x[:5] + "0" in L else x
+                if k not in out or x == k:
+                    out[k] = x
+        return out
+
+    def step(self):
+        codes = self.codes()
+        if not codes:
+            return
+        S = self.d["stock"]
+        for k in [k for k in S if k not in codes]:
+            del S[k]
+            self.ev.pop(k, None)
+        due = [k for k in codes if time.time() >= S.get(k, {}).get("next", 0)]
+        for k in sorted(due, key=lambda k: k in S):
+            if k not in self.codes():           # 받는 사이에 뺀 종목
+                continue
+            try:
+                self.refresh(k)
+            except Exception as e:
+                print("일정을 받지 못함:", k, type(e).__name__)
+                S.setdefault(k, dict(recs={}, ipo=None))["next"] = time.time() + 300
+            self.collect(k)
+            self.save()
+
+    def refresh(self, k):
+        s = self.d["stock"].setdefault(k, dict(recs={}, ipo=None, next=0))
+        since = (D.now() - D.timedelta(days=P.YEARS * 366)).strftime("%Y-%m-%d")
+        rows, ok = [r for r in D.notice_list(k, since) if P.want(r[2])], True
+        def one(r):
+            try:
+                return r[0], dict(P.read(r[2], r[1], D.notice_text(k, r[0])), at=r[1])
+            except Exception:
+                return r[0], None
+        with ThreadPoolExecutor(4) as ex:
+            for no, x in ex.map(one, [r for r in rows if r[0] not in s["recs"]]):
+                if x:
+                    s["recs"][no] = x
+                ok = ok and bool(x)
+        ids = {r[0] for r in rows}
+        s["recs"] = {no: x for no, x in s["recs"].items() if no in ids}
+        if s["ipo"] is None:                    # 상장한 지 얼마 안 된 종목은 상장 서류에서
+            bars = D.fchart(k, 1300)
+            day = bars[0][0]
+            first = C.date(int(day[:4]), int(day[4:6]), int(day[6:]))
+            new = len(bars) < 1290 and (D.now().date() - first).days < 5 * 365
+            try:
+                s["ipo"] = P.ipo(DT, k, first) if new else []
+            except Exception as e:
+                print("상장 서류를 받지 못함:", k, type(e).__name__)
+                ok = False
+        s["next"] = time.time() + (1800 if ok else 300)
+        s["ok"] = ok
+
+    def collect(self, k):
+        s = self.d["stock"].get(k) or dict(recs={}, ipo=None)
+        out = set()
+        for d, kind, text in P.merge(sorted(s["recs"].values(), key=lambda r: r["at"])) | {tuple(e) for e in s["ipo"] or []}:
+            d = C.date(int(d[:4]), int(d[4:6]), int(d[6:]))
+            if kind == "보호예수 해제":           # 쉬는 날이면 다음 거래일부터 팔 수 있다
+                d = C.on(d)
+            out.add((d, kind, text))
+        self.ev[k] = sorted(out)
+
+    def save(self):
+        os.makedirs(CACHE, exist_ok=True)
+        with open(self.PATH + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(self.d, f, ensure_ascii=False)
+        os.replace(self.PATH + ".tmp", self.PATH)
+
+    def coming(self):
+        """오늘부터의 일정 [(날, 화면 코드, 구분, 내용)]"""
+        today = D.now().date()
+        return sorted((d, x, kind, text) for k, x in self.codes().items() for d, kind, text in list(self.ev.get(k, [])) if d >= today)
+
+    def left(self, d):
+        t = D.now().date()
+        return "오늘" if d == t else "다음 거래일" if d <= C.on(t + D.timedelta(days=1)) else "%d일 뒤" % (d - t).days
+
+    def view(self):
+        codes, S = self.codes(), self.d["stock"]
+        return dict(wait=sum(1 for k in codes if "ok" not in S.get(k, {})) if self.m.L else len(self.m.conf["watch"]), bad=sum(1 for k in codes if S.get(k, {}).get("ok") is False),
+                    items=[dict(code=x, name=self.m.L[x]["name"], date=C.show(d), days=(d - D.now().date()).days, left=self.left(d), kind=kind, text=text) for d, x, kind, text in self.coming()])
+
+    def lines(self, ev):
+        by = {}
+        for d, x, kind, text in ev:
+            by.setdefault(x, {}).setdefault((d, kind), []).append(text)
+        return "\n\n".join(self.m.L[x]["name"] + "".join("\n  %s %s (%s)%s" % (C.show(d), kind, self.left(d), "".join("\n  · " + t for t in ts if t)) for (d, kind), ts in g.items()) for x, g in by.items())
+
+    def show(self):
+        ev = [e for e in self.coming() if (e[0] - D.now().date()).days <= 90]
+        w = self.view()["wait"]
+        return "관심종목의 90일 안 일정\n\n" + (self.lines(ev) or "없음") + ("\n\n아직 %d개 종목을 확인하는 중입니다." % w if w else "")
+
+    def notify(self):
+        """일주일 전부터 한 번, 바로 앞 거래일에 한 번. 아침 8시부터 밤 10시 사이에만"""
+        c, now, sent = self.m.conf, D.now(), self.d["sent"]
+        if not (c["tg_on"] and c["tg_plan"] and c["token"] and c["chat"]) or not "08:00" <= now.strftime("%H:%M") < "22:00":
+            return
+        if self.view()["wait"]:                 # 켠 직후에는 다 모아서 한 번에
+            return
+        t = now.date()
+        eve, out = C.on(t + D.timedelta(days=1)), []
+        for e in self.coming():
+            key, step = "|".join([e[0].isoformat()] + list(e[1:])), 2 if e[0] <= eve else 1 if (e[0] - t).days <= 7 else 0
+            if step > sent.get(key, 0):
+                out.append((e, key, step))
+        if not out:
+            return
+        r = self.m.tg.send("[다가오는 일정]\n" + self.lines([e for e, _, _ in out]))
+        self.m.tg_err = "" if r.get("ok") else korean(r)
+        if r.get("ok"):
+            sent.update({key: step for _, key, step in out})
+            self.d["sent"] = {k: v for k, v in sent.items() if k[:10] >= t.isoformat()}
+            self.save()
+
+
 class Handler(BaseHTTPRequestHandler):
     mon = upd = None
 
@@ -795,7 +949,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             c = m.conf
             with m.lock:
-                return self.reply(dict(st=m.st, rows=m.rows, total=len(m.L), tg_err=m.tg_err, ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
+                return self.reply(dict(st=m.st, rows=m.rows, total=len(m.L), tg_err=m.tg_err, plan=m.plan.view(), ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
                                        conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"], prob=c["prob"],
                                                  **{k: c[k] for k in TG}, scope=c["scope"],
@@ -918,6 +1072,7 @@ def main():
     Handler.mon.themes.start()
     Bot(Handler.mon).start()
     Notices(Handler.mon).start()
+    Handler.mon.plan.start()
     print("시장경보 예측기가 켜졌습니다:", url)
     print("화면의 '프로그램 끄기'를 누르거나 이 프로그램이 꺼지면 감시와 알림이 멈춥니다.")
     if "--no-browser" not in sys.argv:

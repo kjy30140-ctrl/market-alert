@@ -21,6 +21,40 @@ def post(path, **data):
             time.sleep(1 + k)
 
 
+def get(path):
+    rq = urllib.request.Request(HOST + path, headers={"User-Agent": "Mozilla/5.0"})
+    for k in range(4):
+        time.sleep(.4)                          # 연달아 부르면 접속을 끊는다
+        try:
+            with urllib.request.urlopen(rq, timeout=30) as r:
+                return r.read().decode("utf-8", "ignore")
+        except OSError:
+            if k == 3:
+                raise
+            time.sleep(2 + 3 * k)
+
+
+def files(corp_no, code, start, end):
+    """한 회사의 기간 안 공시 [(접수번호, 제목이 든 한 줄)] 최신 것부터. 날짜는 'YYYYMMDD'"""
+    t = post("/dsab007/detailSearch.ax", currentPage=1, maxResults=100, maxLinks=10, sort="date", series="desc", textCrpCik=corp_no, textCrpNm=code, startDate=start, endDate=end, finalReport="recent")
+    return [(a[1], clean(r)) for r in re.findall(r"<tr.*?</tr>", t, re.S) for a in [re.search(r"rcpNo=(\d{14})", r)] if a]
+
+
+def section(no, name):
+    """공시 서류에서 목차 이름이 name(정규식)에 맞는 부분의 글"""
+    cur, found = {}, []
+    for k, v in re.findall(r"node\d+\['(\w+)'\]\s*=\s*\"([^\"]*)\"", get("/dsaf001/main.do?rcpNo=" + no)):
+        if k == "text":
+            cur = {}
+            found.append(cur)
+        cur[k] = v
+    for n in found:
+        if re.search(name, n["text"]) and n.get("dcmNo"):
+            t = get("/report/viewer.do?" + urllib.parse.urlencode({k: n[k] for k in ("rcpNo", "dcmNo", "eleId", "offset", "length", "dtd")}))
+            return clean(re.sub(r"<style.*?</style>", "", t, flags=re.S))
+    return ""
+
+
 def corp(code):
     """종목코드 → DART 회사 번호. 없으면 빈 문자열"""
     t = post("/corp/searchExistAll.ax", textCrpNm=code).strip()

@@ -44,7 +44,11 @@ progress{width:100%;height:8px}
 <datalist id="tl"></datalist>
 <section id="fav" hidden><h2>내 관심종목</h2>
 <div class="wrap"><table><thead><tr><th>종목</th><th class="n">현재가</th><th>이미 지정된 상태</th><th>오늘 종가 기준 예측</th><th></th></tr></thead><tbody id="fb"></tbody></table></div>
-<p class="sub">위 검색창에서 종목을 찾아 "관심종목 추가"를 누르면 여기에 들어옵니다. 종목명을 누르면 자세한 계산이 나옵니다. "이미 지정된 상태"는 거래소가 공시해 오늘 적용 중인 것이고, "예측"은 지금 가격으로 마감하면 새로 지정될 수 있는 것입니다. 테마는 네이버 증권 분류이고, 여러 테마에 든 종목은 관심종목끼리 가장 많이 겹치는 테마에 한 번만 나옵니다. "테마 입력"으로 직접 정할 수 있고, 같은 이름의 테마가 있으면 그 묶음에 들어갑니다.</p></section>
+<p class="sub">위 검색창에서 종목을 찾아 "관심종목 추가"를 누르면 여기에 들어옵니다. 종목명을 누르면 자세한 계산이 나옵니다. "이미 지정된 상태"는 거래소가 공시해 오늘 적용 중인 것이고, "예측"은 지금 가격으로 마감하면 새로 지정될 수 있는 것입니다. 테마는 네이버 증권 분류이고, 여러 테마에 든 종목은 관심종목끼리 가장 많이 겹치는 테마에 한 번만 나옵니다. "테마 입력"으로 직접 정할 수 있고, 같은 이름의 테마가 있으면 그 묶음에 들어갑니다.</p>
+<h2>다가오는 일정</h2><p class="sub" id="pw" role="status"></p>
+<div class="wrap"><table><thead><tr><th>날짜</th><th>종목</th><th>일정</th><th>내용</th></tr></thead><tbody id="pn"></tbody></table></div>
+<details id="pm"><summary></summary><div class="wrap"><table><tbody id="pl"></tbody></table></div></details>
+<p class="sub">이미 나온 공시와 상장 서류에 적힌 날짜입니다. 보호예수 해제, 전환사채·신주인수권부사채·교환사채의 납입일과 청구 시작일, 신주 상장, 유상증자·무상증자 일정이 나옵니다. 회사가 아직 발표하지 않은 전환사채 발행이나 증자는 미리 알 수 없습니다. 나중에 일정이 바뀌거나 사채를 미리 갚으면 실제와 다를 수 있습니다.</p></section>
 <section id="res"><h2>지금 가격으로 마감하면 새로 지정될 수 있는 종목</h2>
 <div class="tabs" id="scope"><button data-s="watch">관심종목만</button><button data-s="all">전체 종목</button></div>
 <div class="tabs" id="tabs"></div>
@@ -62,6 +66,7 @@ progress{width:100%;height:8px}
 <label><input type="checkbox" id="tg_close"> 15:30 마감 알림 <small>관심종목 중 확정된 종가로 "해당"인 것 (거래소 공시 전)</small></label>
 <label><input type="checkbox" id="tg_notice"> 거래소 공시 알림 <small>관심종목에 지정·예고·해제·취소·거래정지 공시가 뜨면 시간에 관계없이 바로</small></label>
 <label><input type="checkbox" id="tg_all"> 모든 공시 알림 <small>관심종목의 다른 공시(공급계약, 증자, 배당 등)와 DART 공시(지분 보고, 사업보고서 등)도 모두. 유상증자·무상증자는 권리락일, 신주배정기준일, 상장일 요약 포함</small></label>
+<label><input type="checkbox" id="tg_plan"> 다가오는 일정 알림 <small>관심종목의 보호예수 해제, 전환청구 시작, 신주 상장, 권리락 등을 일주일 전과 바로 앞 거래일에 (아침 8시부터)</small></label>
 <label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 <span class="pb"></span>% 이상이 되면. 같은 알림은 하루 한 번만, 가능성에서 "해당"으로 바뀌면 다시</small></label>
 <label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 더 낮은 확률(20% 이상)도 포함</label></div>
 <p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
@@ -70,7 +75,7 @@ progress{width:100%;height:8px}
 </main><script>
 const $=i=>document.getElementById(i),W=n=>n==null?"":n.toLocaleString("ko-KR");
 const G=[["전체",null],["투자경고","경고"],["매매정지","정지"],["단기과열","과열"],["투자주의","주의"]];
-const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_all","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
+const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_all","tg_plan","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
 let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
@@ -109,6 +114,10 @@ function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.rel
   const tb=el("button","te",x.my?"테마 바꾸기 (직접 입력함)":"테마 입력");tb.onclick=()=>themeEdit(x,n,tb);n.append(tb);
   if(!(S.conf.themes_ready||S.conf.watch.some(y=>y.my))||x.group===gp)return[t];gp=x.group;const q=el("tr","grp"),c=el("th","",x.group+" "+WL.filter(y=>y.group===gp).length);c.colSpan=5;c.scope="rowgroup";q.append(c);return[q,t]}))}
  if(!WL.length){const d=el("td","empty","아직 관심종목이 없습니다"),t=el("tr");d.colSpan=5;t.append(d);$("fb").append(t)}
+ const pr=x=>{const t=el("tr"),d=el("td","nm",x.date+" "),n=el("td","nm",x.name+" ");d.append(el("small","",x.left));n.append(el("small","",x.code));t.append(d,n,el("td","",x.kind),el("td","why",x.text));return t},PI=S.plan.items,near=PI.filter(x=>x.days<=90),far=PI.filter(x=>x.days>90);
+ $("pn").replaceChildren(...near.map(pr));if(!near.length){const d=el("td","empty",S.plan.wait?"공시를 확인하는 중입니다":"90일 안에 예정된 일정이 없습니다"),t=el("tr");d.colSpan=4;t.append(d);$("pn").append(t)}
+ $("pl").replaceChildren(...far.map(pr));$("pm").hidden=!far.length;$("pm").firstChild.textContent=`90일 뒤의 일정 ${far.length}개 보기`;
+ $("pw").textContent=S.plan.wait?`${S.plan.wait}개 종목의 지난 공시를 확인하고 있습니다. 처음에는 종목마다 몇 초에서 1분쯤 걸립니다.`:S.plan.bad?`${S.plan.bad}개 종목은 일부 공시를 받지 못해 다시 시도하고 있습니다.`:"";$("pw").hidden=!$("pw").textContent;
  const m=$("msg");m.replaceChildren();
  if(!run){const p=el("progress");if(s.total){p.max=s.total;p.value=s.done}m.append(p,el("p","sub",only?"지정한 종목의 자료를 받고 있습니다.":"전체 종목 보기는 하루 첫 실행 때 1년 자료를 받느라 3~5분 걸립니다."))}
  if(s.error)m.append(el("div","warn",s.error));

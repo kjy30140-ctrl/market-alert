@@ -24,6 +24,13 @@ def before(d):
     return d
 
 
+def on(d):
+    """d 가 휴장일이면 그다음 거래일"""
+    while not is_open(d):
+        d += timedelta(1)
+    return d
+
+
 def ex_date(base):
     """신주배정기준일로 계산한 권리락일. 기준일이 휴장일이면 그 앞 마지막 거래일의 주주가 받는다"""
     if base.year > LAST or base < date(2026, 12, 1):

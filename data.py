@@ -221,6 +221,17 @@ def disclosures(code):
     return out
 
 
+def notice_list(code, since):
+    """since('YYYY-MM-DD') 이후의 공시 [(번호, 일시, 제목)] 최신 것부터"""
+    out = []
+    for p in range(1, 16):
+        x = json.loads(get("https://m.stock.naver.com/api/stock/%s/disclosure?pageSize=100&page=%d" % (code, p)))
+        out += [(str(a["disclosureId"]), a["datetime"], a["title"].strip()) for a in x if a["datetime"] >= since]
+        if len(x) < 100 or x[-1]["datetime"] < since:
+            break
+    return out
+
+
 def other_line(code, no, when, title, name):
     """시장경보가 아닌 공시를 알림 문장으로. 증자 공시에는 날짜 요약을 붙인다"""
     t = re.sub(r"^\(정정\)\s*", "[정정] ", re.sub(r"^(주식회사|\(주\))?\s*%s\s*(주식회사|\(주\))?\s*" % re.escape(name), "", title))
