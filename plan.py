@@ -3,9 +3,9 @@ import calendar, re
 from datetime import date, timedelta
 import capital as C
 
-VER = 1                                         # 읽는 방법을 고치면 올린다. 저장해 둔 결과를 버리고 다시 읽는다
+VER = 3                                         # 읽는 방법을 고치면 올린다. 저장해 둔 결과를 버리고 다시 읽는다
 YEARS = 3                                       # 이보다 오래된 공시는 보지 않는다
-KIND = re.compile(r"(전환사채|신주인수권부사채|교환사채)권?\s*발행\s*결정|(유무상증자|유상증자|무상증자)\s*결정|추가상장|신주인수권증서.*상장|의무보유|보호예수")
+KIND = re.compile(r"(전환사채|신주인수권부사채|교환사채)권?\s*발행\s*결정|(유무상증자|유상증자|무상증자)\s*결정|추가상장|신주인수권증서.*상장|의무보유|보호예수|((?:전환청구권|신주인수권|매수선택권)\S*\s*행사(?!가액)|보통주\s*전환청구)")
 SKIP = re.compile(r"자회사의|종속회사의|주식워런트|상장지수|예외 인정")
 TERM = {"전환사채": ("전환청구", "전환가액"), "신주인수권부사채": ("신주인수권 행사", "행사가액"), "교환사채": ("교환청구", "교환가액")}
 D8 = r"['’‘]?(\d{4}|\d\d)\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?\.?"
@@ -61,6 +61,18 @@ def pledged(text, day):
     return out
 
 
+SOON = "추가상장 공시 예상"
+
+
+def expect(d, days, text):
+    """새 주식이 d 에 상장될 예정일 때 일정 둘: 상장일과, 거래소가 추가상장을 공시할 날.
+    2026-11-16~12-28 추가상장 185건에서 공시는 모두 마감 뒤에 나왔고, 상장 3거래일 전(제3자배정은 1거래일 전)이었다"""
+    n = d if C.is_open(d) else C.on(d)
+    for _ in range(days):
+        n = C.before(n)
+    return [[d, "신주 상장", text + " (예정일이라 바뀔 수 있음)"], [n, SOON, "이날 장 마감 뒤에 나올 것으로 계산. %s 상장 예정, %s" % (C.show(d), text)]]
+
+
 def bond(kind, title, text):
     form = [m.start() for m in re.finditer(r"1\. 사채의 종류", text)]
     t = text[form[-1]:] if form else text
@@ -110,7 +122,8 @@ def raise_(kind, title, text):
             out.append([d, "유상증자 납입일", comma(n) + "주"])
         d = C.day(t, r"\d+\. 신주의 상장\s*예정일")
         if d:
-            out.append([d, "신주 상장", "%s %s주 (예정)" % (what, comma(n))])
+            third = what == "유상증자" and "소액공모" not in title and re.search(r"\d+\. 증자방식\s*제3자배정", t)
+            out += expect(d, 1 if third else 3, "%s %s주" % ("제3자배정 유상증자" if third else what, comma(n)))
     return total, out
 
 
@@ -125,25 +138,52 @@ def listing(title, text):
     return n, out + locks(text)
 
 
+def exercise(title, text):
+    """전환청구권·신주인수권·주식매수선택권 행사 공시에 적힌 새 주식의 상장 예정일. 추가상장 공시보다 먼저 나온다"""
+    what = "주식매수선택권 행사" if "매수선택권" in title else "전환우선주 전환" if "전환주식" in title or "우선주" in title else "신주인수권 행사" if "신주인수권" in title and "전환청구권" not in title else "전환청구권 행사"
+    rows, at = [], text.rfind("일별")
+    t = text[at:] if at >= 0 else ""
+    t = t[:t.find("잔액")] if "잔액" in t else t
+    if re.search(r"상장\s*(?:일|예정일)", t[:200]):         # 교환청구처럼 새 주식이 없으면 상장일 칸이 없다
+        for m in re.finditer(D8 + r"\s+(?:" + D8 + r"\s+)?((?:(?!20\d\d-\d\d).){3,160}?)\s([\d,]+|-)\s+" + D8, t):
+            a, d = ymd(*m.groups()[:3]), ymd(*m.groups()[8:])
+            if a and d and d > a:
+                rows.append((d, integer(m[8].strip("-"))))
+    if not rows:
+        d = C.day(text, r"(?:신주|추가)\s*상장\s*예정일")
+        n = re.search(r"차액보상\s*주식수\s*합계\s*[\d,]+\s+([\d,]+)\s", text) or re.search(r"(?:증가\s*주식\s*수|발행될\s*보통주식\s*수)\s*:\s*([\d,]+)\s*주", text)
+        if d and n:
+            rows.append((d, integer(n[1])))
+    total = {}
+    for d, n in rows:
+        total[d] = total.get(d, 0) + n
+    return sum(total.values()), [e for d, n in total.items() for e in expect(d, 3, "%s %s" % (what, comma(n) + "주" if n else "(주식 수는 공시에 없음)"))], [n for _, n in rows if n]
+
+
 def read(title, when, text):
     """공시 하나 → 저장할 결과. kind 는 정정 공시와 짝을 맞추는 묶음"""
     m = KIND.search(title)
-    kind = m[1] or m[2] or ("상장" if "추가상장" in title else "")
+    kind = m[1] or m[2] or ("상장" if "추가상장" in title else "행사" if m[3] else "")
+    each = []                                   # 상장 공시와 행사 공시를 맞춰 볼 주식 수들
     fix = re.search(r"최초\s*제출일\s*:?\s*" + C.DATE, text[:600]) or re.search(r"공시서류\s*제출일\s*:?\s*" + C.DATE, text[:600]) if "정정" in title else None
     first = C.to_date(fix.groups()) if fix else None
     if m[1]:
         no, ev = bond(kind, title, text)
     elif m[2]:
         no, ev = raise_(kind, title, text)
-    elif kind:
+        each = [no] if no else []
+    elif kind == "상장":
         no, ev = listing(title, text)
+        each = sorted({integer(x) for x in re.findall(r"(?<![\d.])\d[\d,]{2,}(?![\d.])", text)})
+    elif kind == "행사":
+        no, ev, each = exercise(title, text)
     elif "신주인수권증서" in title:
         a, b = C.day(text, r"\d+\. 상장일"), C.day(text, r"\d+\. 상장폐지일")
         no, ev = "", [e for e in ([a, "신주인수권증서 상장", ""], [b, "신주인수권증서 상장폐지", "이날부터 거래할 수 없음"]) if e[0]]
     else:
         no, ev = "", locks(text) or pledged(text, date(*map(int, when[:10].split("-"))))
     bad = bool(m[1] or m[2]) and not ev and "철회" not in title + text[:1500]
-    return dict(kind=kind, fix="정정" in title, first=(first or date(*map(int, when[:10].split("-")))).isoformat(), no=no, bad=bad, ev=[[d.strftime("%Y%m%d"), k, t] for d, k, t in ev])
+    return dict(kind=kind, fix="정정" in title, first=(first or date(*map(int, when[:10].split("-")))).isoformat(), no=no, each=each, bad=bad, ev=[[d.strftime("%Y%m%d"), k, t] for d, k, t in ev])
 
 
 def merge(recs):
@@ -161,8 +201,18 @@ def merge(recs):
                 old = ([x for x in same if x["no"] == r["no"]] or same)[-1]
                 live.remove(old)
         live.append(r)
-    done = {r["no"] for r in live if r["kind"] == "상장" and r["no"]}      # 실제 상장일이 공시되면 결정 때의 예정일은 버린다
-    out = {tuple(e) for r in live for e in r["ev"] if not (e[1] == "신주 상장" and r["kind"].endswith("증자") and r["no"] in done)}
+    real, out = [r for r in live if r["kind"] == "상장"], set()
+
+    def listed(r, e):
+        """예정으로 적힌 상장이 그 뒤 추가상장 공시로 확정됐는가. 날짜가 같거나, 공시에 같은 주식 수가 있으면 그렇게 본다"""
+        return any(x["at"] >= r["at"] and (set(r["each"]) & set(x["each"]) or any(y[:2] == e[:2] for y in x["ev"])) for x in real)
+    for r in live:
+        gone = False
+        for e in r["ev"]:                       # 공시 예상일은 늘 그 상장일 바로 뒤에 놓인다
+            if e[1] == "신주 상장":
+                gone = r["kind"] != "상장" and listed(r, e)
+            if not (gone and e[1] in ("신주 상장", SOON)):
+                out.add(tuple(e))
     # 추가상장 공시와 시장안내에 같은 주식이 함께 나오면 기간이 적힌 추가상장 쪽만
     exact = {e[2].split("주")[0] for e in out if e[1] == "보호예수 해제" and OWNER not in e[2]}
     return {e for e in out if OWNER not in e[2] or e[2].split("주")[0] not in exact}

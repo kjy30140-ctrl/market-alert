@@ -17,9 +17,9 @@ import update as U
 PORT = 8765
 CONF = os.path.join(HERE, "settings.json")
 CACHE = os.path.join(HERE, "cache")
-DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_all=True, tg_plan=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
+DEFAULT = dict(token="", chat="", chat_name="", interval=60, near=5, tg_on=True, tg_live=True, tg_1520=True, tg_close=True, tg_notice=True, tg_all=True, tg_plan=True, tg_pre=True, tg_low=False, prob=80, scope="watch", watch=[], my_theme={})
 
-TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_all", "tg_plan", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
+TG = ("tg_on", "tg_live", "tg_1520", "tg_close", "tg_notice", "tg_all", "tg_plan", "tg_pre", "tg_low")      # 텔레그램 알림을 켜고 끄는 설정
 
 
 def load_conf():
@@ -816,7 +816,9 @@ class Plan(threading.Thread):
         for k in [k for k in S if k not in codes]:
             del S[k]
             self.ev.pop(k, None)
-        due = [k for k in codes if time.time() >= S.get(k, {}).get("next", 0)]
+        now = D.now()
+        cut = now.replace(hour=15, minute=0, second=0).timestamp()      # 15:10 알림 전에 모두 한 번 더 확인한다
+        due = [k for k in codes if time.time() >= S.get(k, {}).get("next", 0) or now.strftime("%H:%M") >= "15:00" and S.get(k, {}).get("got", 0) < cut]
         for k in sorted(due, key=lambda k: k in S):
             if k not in self.codes():           # 받는 사이에 뺀 종목
                 continue
@@ -824,7 +826,7 @@ class Plan(threading.Thread):
                 self.refresh(k)
             except Exception as e:
                 print("일정을 받지 못함:", k, type(e).__name__)
-                S.setdefault(k, dict(recs={}, ipo=None))["next"] = time.time() + 300
+                S.setdefault(k, dict(recs={}, ipo=None)).update(next=time.time() + 300, got=time.time(), ok=False)
             self.collect(k)
             self.save()
 
@@ -855,7 +857,7 @@ class Plan(threading.Thread):
                 print("상장 서류를 받지 못함:", k, type(e).__name__)
                 ok = False
         s["next"] = time.time() + (1800 if ok else 300)
-        s["ok"] = ok
+        s["ok"], s["got"] = ok, time.time()
 
     def collect(self, k):
         s = self.d["stock"].get(k) or dict(recs={}, ipo=None)
@@ -899,26 +901,59 @@ class Plan(threading.Thread):
         return "관심종목의 90일 안 일정\n\n" + (self.lines(ev) or "없음") + ("\n\n아직 %d개 종목을 확인하는 중입니다." % w if w else "")
 
     def notify(self):
-        """일주일 전부터 한 번, 바로 앞 거래일에 한 번. 아침 8시부터 밤 10시 사이에만"""
+        """일주일 전에 한 번(아침 8시부터), 보호예수 해제는 3거래일 전에 한 번 더. 15:10 에는 추가상장 공시 예상과 다음 거래일 일정을 모아서"""
         c, now, sent = self.m.conf, D.now(), self.d["sent"]
-        if not (c["tg_on"] and c["tg_plan"] and c["token"] and c["chat"]) or not "08:00" <= now.strftime("%H:%M") < "22:00":
+        t, hm = now.date(), now.strftime("%H:%M")
+        if not (c["tg_on"] and c["token"] and c["chat"]) or not "08:00" <= hm < "22:00" or not self.codes():
             return
-        if self.view()["wait"]:                 # 켠 직후에는 다 모아서 한 번에
+        v = self.view()
+        if v["wait"]:                           # 켠 직후에는 다 모아서 한 번에
             return
-        t = now.date()
-        eve, out = C.on(t + D.timedelta(days=1)), []
-        for e in self.coming():
-            key, step = "|".join([e[0].isoformat()] + list(e[1:])), 2 if e[0] <= eve else 1 if (e[0] - t).days <= 7 else 0
-            if step > sent.get(key, 0):
-                out.append((e, key, step))
-        if not out:
-            return
-        r = self.m.tg.send("[다가오는 일정]\n" + self.lines([e for e, _, _ in out]))
+        key = lambda e: "|".join([e[0].isoformat()] + list(e[1:]))
+        ev, eve, third = self.coming(), C.on(t + D.timedelta(days=1)), t
+        for _ in range(3):
+            third = C.on(third + D.timedelta(days=1))
+        once = t.isoformat() + "|_1510"
+        if c["tg_pre"] and C.is_open(t) and hm >= "15:10" and once not in sent:
+            soon = [e for e in ev if e[2] == P.SOON and e[0] == t] if hm < "15:30" else []
+            next_ = [e for e in ev if e[2] != P.SOON and t < e[0] <= eve]
+            msg = ""
+            if hm < "15:30":
+                msg = "[15:10 종가 전 알림]\n■ 오늘 장 마감 뒤 추가상장 공시가 나올 것으로 예상되는 관심종목\n" + (self.lines(soon) or "없음") + "\n\n"
+            if msg or next_:
+                msg += "■ 다음 거래일 %s 일정\n" % C.show(eve) + (self.lines(next_) or "없음") + "\n\n지금까지 나온 공시로 확인한 것입니다."
+                if v["bad"]:
+                    msg += " %d개 종목은 일부 공시를 받지 못했습니다." % v["bad"]
+                if not self.send(msg):
+                    return
+            sent.update({key(e): 2 for e in soon + next_})
+            sent[once] = 1
+            self.keep(t)
+        out = []
+        for e in ev if c["tg_plan"] else []:
+            days = (e[0] - t).days
+            if e[2] == P.SOON:
+                continue
+            if e[2] == "보호예수 해제":
+                step = 2 if e[0] <= third else 1 if days <= 7 else 0
+            elif e[0] <= eve:                   # 내일 일정은 15:10 알림에 넣는다. 그 뒤에 새로 나온 것은 바로
+                step = 0 if days and c["tg_pre"] and C.is_open(t) and once not in sent else 2
+            else:
+                step = 1 if days <= 7 else 0
+            if step > sent.get(key(e), 0):
+                out.append((e, step))
+        if out and self.send("[다가오는 일정]\n" + self.lines([e for e, _ in out])):
+            sent.update({key(e): step for e, step in out})
+            self.keep(t)
+
+    def send(self, msg):
+        r = self.m.tg.send(msg)
         self.m.tg_err = "" if r.get("ok") else korean(r)
-        if r.get("ok"):
-            sent.update({key: step for _, key, step in out})
-            self.d["sent"] = {k: v for k, v in sent.items() if k[:10] >= t.isoformat()}
-            self.save()
+        return bool(r.get("ok"))
+
+    def keep(self, t):
+        self.d["sent"] = {k: v for k, v in self.d["sent"].items() if k[:10] >= t.isoformat()}
+        self.save()
 
 
 class Handler(BaseHTTPRequestHandler):

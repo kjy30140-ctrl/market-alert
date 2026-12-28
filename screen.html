@@ -48,7 +48,7 @@ progress{width:100%;height:8px}
 <h2>다가오는 일정</h2><p class="sub" id="pw" role="status"></p>
 <div class="wrap"><table><thead><tr><th>날짜</th><th>종목</th><th>일정</th><th>내용</th></tr></thead><tbody id="pn"></tbody></table></div>
 <details id="pm"><summary></summary><div class="wrap"><table><tbody id="pl"></tbody></table></div></details>
-<p class="sub">이미 나온 공시와 상장 서류에 적힌 날짜입니다. 보호예수 해제, 전환사채·신주인수권부사채·교환사채의 납입일과 청구 시작일, 신주 상장, 유상증자·무상증자 일정이 나옵니다. 회사가 아직 발표하지 않은 전환사채 발행이나 증자는 미리 알 수 없습니다. 나중에 일정이 바뀌거나 사채를 미리 갚으면 실제와 다를 수 있습니다.</p></section>
+<p class="sub">이미 나온 공시와 상장 서류에 적힌 날짜입니다. 보호예수 해제, 전환사채·신주인수권부사채·교환사채의 납입일과 청구 시작일, 신주 상장, 유상증자·무상증자 일정이 나옵니다. 회사가 아직 발표하지 않은 전환사채 발행이나 증자는 미리 알 수 없습니다. "추가상장 공시 예상"은 상장 예정일에서 거꾸로 계산한 날(제3자배정은 1거래일 전, 나머지는 3거래일 전)입니다. 주식 수의 1%가 안 되는 전환이나 주식매수선택권 행사는 앞서 나오는 공시가 없어 대부분 미리 알 수 없습니다. 나중에 일정이 바뀌거나 사채를 미리 갚으면 실제와 다를 수 있습니다.</p></section>
 <section id="res"><h2>지금 가격으로 마감하면 새로 지정될 수 있는 종목</h2>
 <div class="tabs" id="scope"><button data-s="watch">관심종목만</button><button data-s="all">전체 종목</button></div>
 <div class="tabs" id="tabs"></div>
@@ -66,7 +66,8 @@ progress{width:100%;height:8px}
 <label><input type="checkbox" id="tg_close"> 15:30 마감 알림 <small>관심종목 중 확정된 종가로 "해당"인 것 (거래소 공시 전)</small></label>
 <label><input type="checkbox" id="tg_notice"> 거래소 공시 알림 <small>관심종목에 지정·예고·해제·취소·거래정지 공시가 뜨면 시간에 관계없이 바로</small></label>
 <label><input type="checkbox" id="tg_all"> 모든 공시 알림 <small>관심종목의 다른 공시(공급계약, 증자, 배당 등)와 DART 공시(지분 보고, 사업보고서 등)도 모두. 유상증자·무상증자는 권리락일, 신주배정기준일, 상장일 요약 포함</small></label>
-<label><input type="checkbox" id="tg_plan"> 다가오는 일정 알림 <small>관심종목의 보호예수 해제, 전환청구 시작, 신주 상장, 권리락 등을 일주일 전과 바로 앞 거래일에 (아침 8시부터)</small></label>
+<label><input type="checkbox" id="tg_pre"> 15:10 종가 전 알림 <small>관심종목 중 오늘 장 마감 뒤 추가상장 공시가 나올 것으로 예상되는 것과, 다음 거래일의 일정</small></label>
+<label><input type="checkbox" id="tg_plan"> 다가오는 일정 알림 <small>관심종목의 보호예수 해제는 일주일 전과 3거래일 전, 신주 상장·전환청구 시작·권리락 등은 일주일 전에 (아침 8시부터)</small></label>
 <label><input type="checkbox" id="tg_live"> 장중 실시간 알림 <small>새로 "해당"이나 <span class="pb"></span>% 이상이 되면. 같은 알림은 하루 한 번만, 가능성에서 "해당"으로 바뀌면 다시</small></label>
 <label><input type="checkbox" id="tg_low"> 실시간 알림에 기준가 근접과 더 낮은 확률(20% 이상)도 포함</label></div>
 <p><button class="main">저장</button><span id="fm" role="status"></span></p></form>
@@ -75,7 +76,7 @@ progress{width:100%;height:8px}
 </main><script>
 const $=i=>document.getElementById(i),W=n=>n==null?"":n.toLocaleString("ko-KR");
 const G=[["전체",null],["투자경고","경고"],["매매정지","정지"],["단기과열","과열"],["투자주의","주의"]];
-const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_all","tg_plan","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
+const TG=["tg_on","tg_live","tg_1520","tg_close","tg_notice","tg_all","tg_plan","tg_pre","tg_low"],tgd=()=>{for(const k of TG)$(k).disabled=k!=="tg_on"&&!$("tg_on").checked||k==="tg_low"&&!$("tg_live").checked};
 let ver=null,page="res",S=null,tab=0,snd=false,seen=null,ac;
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-Local":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
