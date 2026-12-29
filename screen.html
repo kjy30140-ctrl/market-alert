@@ -108,7 +108,7 @@ function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.rel
  $("pr").value=S.conf.prob;for(const e of document.querySelectorAll(".pb"))e.textContent=S.conf.prob;
  const only=S.conf.scope==="watch";
  for(const b of $("scope").children){b.setAttribute("aria-pressed",b.dataset.s===S.conf.scope);b.onclick=async()=>{await post("/api/conf",{scope:b.dataset.s});load()}}
- const WL=S.conf.watch;for(const b of $("nav").children){b.setAttribute("aria-pressed",b.dataset.p===page);if(b.dataset.p==="fav")b.textContent="관심종목 "+WL.length}
+ const WL=S.conf.watch;for(const b of $("nav").children){b.setAttribute("aria-pressed",b.dataset.p===page);const hn=new Set(S.rows.filter(strong).map(r=>r.code)).size;b.textContent=b.dataset.p==="fav"?"관심종목 "+WL.length:"예측 결과"+(hn?" "+hn:"")}
  $("fav").hidden=page!=="fav";$("res").hidden=page!=="res";
  if(!edit){let gp=null,rs;const GA=[],fo=document.activeElement&&document.activeElement.dataset.g;$("fb").replaceChildren(...WL.flatMap(x=>{const t=el("tr"),n=el("td","nm"),k=el("button","lk",x.name),p=el("td","n",x.px==null?"":W(x.px)+" "),v=el("td"),nw=el("td"),d=el("td","n"),r=S.rows.find(r=>r.code===x.code&&strong(r)),z=el("button","","빼기");
   k.onclick=()=>{$("q").value=x.code;find();scrollTo(0,0)};n.append(k," ",el("small","",x.code));if(x.px!=null)p.append(el("span",x.chg>0?"up":x.chg<0?"dn":"",(x.chg>0?"+":"")+x.chg+"%"));

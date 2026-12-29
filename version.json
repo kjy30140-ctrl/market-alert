@@ -1,5 +1,5 @@
 {
- "version": 24,
+ "version": 25,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -75,6 +75,9 @@
   ],
   "24": [
    "임원·주요주주 소유상황보고서 알림에 핵심 내용이 함께 나옵니다. 누가, 몇 주를, 왜, 얼마에 사고팔았는지와 보유 주식 수·지분율의 변화입니다. 대량보유(5%)보고서도 같은 방식으로 요약하고 보유 목적을 덧붙입니다."
+  ],
+  "25": [
+   "새로 지정될 수 있는 종목이 생기면 \"예측 결과\" 탭 이름 옆에 종목 수가 나옵니다."
   ]
  },
  "files": {
@@ -88,7 +91,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "6d8e38e8c5ff920cb2702c9b7efea8c6b700ba16ae0b7360d298d7e44959eb03",
+  "screen.html": "a54addfec624f19975f18a0da984d7d1395293bb319d61a4a75d6698ffe246bf",
   "사용법.txt": "74238b79ff3fb5b647f3426d7ecaa4fa984a30989407c78086d3e4de38bfb005"
  }
 }
