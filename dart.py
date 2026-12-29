@@ -40,19 +40,35 @@ def files(corp_no, code, start, end):
     return [(a[1], clean(r)) for r in re.findall(r"<tr.*?</tr>", t, re.S) for a in [re.search(r"rcpNo=(\d{14})", r)] if a]
 
 
-def section(no, name):
-    """공시 서류에서 목차 이름이 name(정규식)에 맞는 부분의 글"""
+def nodes(no):
+    """공시 서류의 목차"""
     cur, found = {}, []
     for k, v in re.findall(r"node\d+\['(\w+)'\]\s*=\s*\"([^\"]*)\"", get("/dsaf001/main.do?rcpNo=" + no)):
         if k == "text":
             cur = {}
             found.append(cur)
         cur[k] = v
-    for n in found:
+    return found
+
+
+def view(n):
+    """목차 한 칸의 본문 HTML"""
+    t = get("/report/viewer.do?" + urllib.parse.urlencode({k: n[k] for k in ("rcpNo", "dcmNo", "eleId", "offset", "length", "dtd")}))
+    return re.sub(r"<style.*?</style>", "", t, flags=re.S)
+
+
+def section(no, name):
+    """공시 서류에서 목차 이름이 name(정규식)에 맞는 부분의 글"""
+    for n in nodes(no):
         if re.search(name, n["text"]) and n.get("dcmNo"):
-            t = get("/report/viewer.do?" + urllib.parse.urlencode({k: n[k] for k in ("rcpNo", "dcmNo", "eleId", "offset", "length", "dtd")}))
-            return clean(re.sub(r"<style.*?</style>", "", t, flags=re.S))
+            return clean(view(n))
     return ""
+
+
+def grid(t):
+    """HTML 의 표들 [[[칸, ...], ...], ...]"""
+    return [[[clean(re.sub(r"<br\s*/?>", " ", c)) for c in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", r, re.S | re.I)] for r in re.findall(r"<tr.*?</tr>", tb, re.S | re.I)]
+            for tb in re.findall(r"<table.*?</table>", t, re.S | re.I)]
 
 
 def corp(code):
@@ -107,11 +123,11 @@ def wanted(no, title):
     return not ("주요사항보고서" in title and not ONLY.search(title)) and "[첨부정정]" not in title
 
 
-def line(rows):
-    """같은 제목으로 여러 건이면 한 줄로 묶는다"""
+def line(rows, body=""):
+    """같은 제목으로 여러 건이면 한 줄로 묶는다. body: 핵심 내용 요약(있으면 제출인 대신)"""
     no, when, _, title, who = rows[0]
     t = re.sub(r"^\[(기재)?정정\]\s*", "[정정] ", title)
     names = list(dict.fromkeys(r[4] for r in rows))
-    by = "\n  제출: %s%s" % (names[0], " 외 %d" % (len(names) - 1) if len(names) > 1 else "") if re.search("소유상황|대량보유|거래계획|공개매수|의결권대리", title) else ""
+    by = "\n" + body if body else "\n  제출: %s%s" % (names[0], " 외 %d" % (len(names) - 1) if len(names) > 1 else "") if re.search("소유상황|대량보유|거래계획|공개매수|의결권대리", title) else ""
     return "%s%s%s\n  공시 %d/%d %s (DART)\n  %s/dsaf001/main.do?rcpNo=%s" % (
         t, " (%d건)" % len(rows) if len(rows) > 1 else "", by, int(when[4:6]), int(when[6:8]), when[8:10] + ":" + when[10:], HOST, no)

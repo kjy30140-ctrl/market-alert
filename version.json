@@ -1,5 +1,5 @@
 {
- "version": 23,
+ "version": 24,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -72,12 +72,16 @@
   "23": [
    "관심종목 탭에서 테마 줄을 누르면 종목을 펼치거나 접을 수 있습니다. \"테마 모두 접기\" 버튼도 있고, 접어 둔 상태는 다음에 열 때도 그대로입니다.",
    "테마 이름 옆에 오늘 등락률이 나옵니다. 그 테마에 든 전체 종목의 평균이고, 직접 만든 테마는 거기 넣은 관심종목의 평균입니다."
+  ],
+  "24": [
+   "임원·주요주주 소유상황보고서 알림에 핵심 내용이 함께 나옵니다. 누가, 몇 주를, 왜, 얼마에 사고팔았는지와 보유 주식 수·지분율의 변화입니다. 대량보유(5%)보고서도 같은 방식으로 요약하고 보유 목적을 덧붙입니다."
   ]
  },
  "files": {
-  "app.py": "73b668a98575a47d6328ed2330058bf809eaa8f70bc3ae9cac6838842db6bbd3",
+  "app.py": "ffb1ac23f94ff7b99651ebdeefd58eade4c748356d63901a98e7500abcca26b6",
   "capital.py": "3e3e96dffba4f9bbde2dade245c39188c3b130c8461d99fd35bdadf351a3f8bc",
-  "dart.py": "52a1fe52a957fc08d8843ec850475791797e73c2055e498d299b6bb0f17a680f",
+  "dart.py": "2eb41be90f2a2fc86ed511dc3e56f9d1b06b06a61a37ceba91402b03f9ec4192",
+  "owner.py": "0162563bb10f689851dd3d41a6ecd95b3bcf036d14e2f920e71dd5fe5834f66b",
   "plan.py": "1811ad79ca94caeea9f651c9158671d07973d435c4ceff7ef6bc1e9fd1a24190",
   "data.py": "8957634f4a7f6e0c29de9cc15d3e051ad6b42f0bfcaf45fc30ac009c8b68bb3c",
   "engine.py": "869f4b42c0e94b1e2842090f71bc1b6010d2befa4b28bcaf535c3de6d70edff5",
@@ -85,6 +89,6 @@
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
   "screen.html": "6d8e38e8c5ff920cb2702c9b7efea8c6b700ba16ae0b7360d298d7e44959eb03",
-  "사용법.txt": "255ea0169b43b01cdf9f1cdeb520742df6c9ad7bd512249e59a81bd4eadc3fbc"
+  "사용법.txt": "74238b79ff3fb5b647f3426d7ecaa4fa984a30989407c78086d3e4de38bfb005"
  }
 }

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dart as DT
+import owner as OW
 import data as D
 import capital as C
 import engine as G
@@ -674,7 +675,7 @@ class Notices(threading.Thread):
 
     def __init__(self, mon):
         super().__init__(daemon=True)
-        self.m, self.next = mon, 0
+        self.m, self.next, self.sums = mon, 0, {}
         try:
             self.d = json.loads(U.read(self.DART))
             self.d["corp"] = {k: v for k, v in self.d["corp"].items() if v}      # 못 찾은 종목은 켤 때마다 다시 찾는다
@@ -728,7 +729,7 @@ class Notices(threading.Thread):
                 if k and r[0] not in done and r[1] >= d["start"][k] and DT.wanted(r[0], r[3]):
                     groups.setdefault((k, r[3]), []).append(r)
             if groups:
-                r = m.tg.send("[공시]\n" + "\n\n".join("%s: %s" % (m.L[codes[k]]["name"], DT.line(g)) for (k, _), g in groups.items()))
+                r = m.tg.send("[공시]\n" + "\n\n".join("%s: %s" % (m.L[codes[k]]["name"], s) for (k, _), g in groups.items() for s in self.owner(g)))
                 m.tg_err = "" if r.get("ok") else korean(r)
                 if not r.get("ok"):                 # 못 보냈으면 다음 번에 다시
                     return
@@ -737,6 +738,25 @@ class Notices(threading.Thread):
         os.makedirs(CACHE, exist_ok=True)
         with open(self.DART, "w", encoding="utf-8") as f:
             json.dump(d, f)
+
+    def owner(self, g):
+        """한 회사의 같은 제목 공시들 → 알림 글들. 소유상황·대량보유 보고서는 원문을 읽어 핵심 내용을 넣고, 못 읽으면 링크만 보낸다"""
+        if not OW.KIND.search(g[0][3]):
+            return [DT.line(g)]
+        got, end = [], time.time() + 60         # 요약 때문에 알림이 늦어지지 않게 1분까지만
+        for r in g[:12]:
+            if self.sums.get(r[0]) is None and time.time() < end:
+                try:
+                    self.sums[r[0]] = OW.summary(r[0], r[3])
+                except Exception as e:
+                    print("보고서 요약 실패:", type(e).__name__)
+            got.append(self.sums.get(r[0]))
+        if len(g) <= 3:
+            return [DT.line([r], x and OW.text(x)) for r, x in zip(g, got)]
+        some = ["  · " + OW.text(x, False) for x in got if x]
+        if some and len(g) > len(some):
+            some.append("  · 그 밖에 %d건" % (len(g) - len(some)))
+        return [DT.line(g, "\n".join(some))]
 
     def step(self):
         m, c = self.m, self.m.conf
