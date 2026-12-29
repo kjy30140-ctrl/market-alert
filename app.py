@@ -572,7 +572,7 @@ class Themes(threading.Thread):
     def __init__(self, conf):
         super().__init__(daemon=True)
         self.conf = conf                        # conf["my_theme"]: 종목코드 -> 직접 입력한 테마
-        self.of, self.size, self.ready = {}, {}, False      # of: 종목코드 -> [(테마, 이유)] 좁은 테마부터
+        self.of, self.size, self.member, self.ready = {}, {}, {}, False      # of: 종목코드 -> [(테마, 이유)] 좁은 테마부터
         self.last = (None, None)
 
     def run(self):
@@ -601,7 +601,7 @@ class Themes(threading.Thread):
         for n, m in sorted(t, key=lambda x: len(x[1])):
             for c, why in m.items():
                 of.setdefault(c, []).append((n, why))
-        self.size, self.of, self.ready, self.last = {n: len(m) for n, m in t}, of, True, (None, None)
+        self.size, self.member, self.of, self.ready, self.last = {n: len(m) for n, m in t}, {n: list(m) for n, m in t}, of, True, (None, None)
 
     def get(self, c):
         auto = self.of.get(c) or self.of.get(c[:5] + "0") or []      # 종류주식은 보통주의 테마
@@ -634,6 +634,11 @@ class Themes(threading.Thread):
         self.conf["my_theme"] = my
         save_conf(self.conf)
         self.last = (None, None)
+
+    def rate(self, t, mine, L):
+        """테마 등락률(%): 테마에 든 종목 등락률의 단순 평균으로, 네이버 증권에 나오는 값과 같은 방식. 내가 만든 테마는 거기 넣은 관심종목의 평균"""
+        a = [L[c]["px"] / L[c]["base"] - 1 for c in self.member.get(t) or mine if c in L and L[c]["base"]]
+        return round(sum(a) / len(a) * 100, 2) if a and t != "테마 없음" else None
 
     def group(self, codes):
         """관심종목을 테마별로 묶는다: 가장 많이 겹치는 테마부터, 같으면 좁은 테마부터. 종목은 한 번만 나온다"""
@@ -984,11 +989,13 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             c = m.conf
             with m.lock:
+                gs = m.themes.group(c["watch"])
                 return self.reply(dict(st=m.st, rows=m.rows, total=len(m.L), tg_err=m.tg_err, plan=m.plan.view(), ver=self.upd.version, upd=dict(news=self.upd.news, auto=self.upd.auto, msg=self.upd.msg, stale=U.local()["version"] != self.upd.version),
                                        tg=dict(bot=m.tg.bot, err=m.tg.err if c["token"] else "", left=max(0, int(m.tg.until - time.time()))),
                                        conf=dict(has_token=bool(c["token"]), chat=c["chat"], chat_name=c["chat_name"], interval=c["interval"], near=c["near"], prob=c["prob"],
                                                  **{k: c[k] for k in TG}, scope=c["scope"],
-                                                 watch=[dict(m.brief(x), group=g, my=c["my_theme"].get(x, ""), themes=[t for t, _ in m.themes.get(x)]) for g, L in m.themes.group(c["watch"]) for x in L],
+                                                 watch=[dict(m.brief(x), group=g, my=c["my_theme"].get(x, ""), themes=[t for t, _ in m.themes.get(x)]) for g, L in gs for x in L],
+                                                 theme_rate={g: m.themes.rate(g, L, m.L) for g, L in gs}, theme_own=[g for g, _ in gs if g not in m.themes.size],
                                                  themes_ready=m.themes.ready)))
         if u.path == "/api/themes":
             return self.reply(sorted(set(m.themes.size) | set(m.conf["my_theme"].values())))

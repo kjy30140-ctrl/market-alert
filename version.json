@@ -1,5 +1,5 @@
 {
- "version": 22,
+ "version": 23,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -68,10 +68,14 @@
    "거래일 오후 3시 10분에 \"종가 전 알림\"을 텔레그램으로 보냅니다. 오늘 장 마감 뒤 추가상장 공시가 나올 것으로 예상되는 관심종목과 다음 거래일의 일정이 들어 있습니다.",
    "추가상장 공시가 나올 날은 증자 결정이나 전환청구권 행사 공시에 적힌 상장 예정일에서 거꾸로 계산합니다. \"다가오는 일정\" 표에도 나옵니다. 소량 전환과 주식매수선택권 행사는 앞선 공시가 없어 대부분 미리 알 수 없습니다.",
    "보호예수 해제는 일주일 전과 3거래일 전에 알립니다. 다른 일정의 바로 앞 거래일 알림은 오후 3시 10분 알림으로 옮겼습니다."
+  ],
+  "23": [
+   "관심종목 탭에서 테마 줄을 누르면 종목을 펼치거나 접을 수 있습니다. \"테마 모두 접기\" 버튼도 있고, 접어 둔 상태는 다음에 열 때도 그대로입니다.",
+   "테마 이름 옆에 오늘 등락률이 나옵니다. 그 테마에 든 전체 종목의 평균이고, 직접 만든 테마는 거기 넣은 관심종목의 평균입니다."
   ]
  },
  "files": {
-  "app.py": "536fcb4231b46e1d865739a6628c0706617b251bcf9cba164b67ed6244142de8",
+  "app.py": "73b668a98575a47d6328ed2330058bf809eaa8f70bc3ae9cac6838842db6bbd3",
   "capital.py": "3e3e96dffba4f9bbde2dade245c39188c3b130c8461d99fd35bdadf351a3f8bc",
   "dart.py": "52a1fe52a957fc08d8843ec850475791797e73c2055e498d299b6bb0f17a680f",
   "plan.py": "1811ad79ca94caeea9f651c9158671d07973d435c4ceff7ef6bc1e9fd1a24190",
@@ -80,7 +84,7 @@
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "bfb77c7ab2ec96c286850d1cebdfcea8519166a6c89cd1e041892510fac917b7",
-  "사용법.txt": "df3c4d71282e637b5111c469fda6b00a6d712af431d0283caaba114f2d028d56"
+  "screen.html": "6d8e38e8c5ff920cb2702c9b7efea8c6b700ba16ae0b7360d298d7e44959eb03",
+  "사용법.txt": "255ea0169b43b01cdf9f1cdeb520742df6c9ad7bd512249e59a81bd4eadc3fbc"
  }
 }
