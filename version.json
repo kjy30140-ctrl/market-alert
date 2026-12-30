@@ -1,5 +1,5 @@
 {
- "version": 25,
+ "version": 26,
  "source": "https://raw.githubusercontent.com/kjy30140-ctrl/market-alert/main/",
  "log": {
   "6": [
@@ -78,20 +78,25 @@
   ],
   "25": [
    "새로 지정될 수 있는 종목이 생기면 \"예측 결과\" 탭 이름 옆에 종목 수가 나옵니다."
+  ],
+  "26": [
+   "\"이미 지정된 상태\"에 기준가격이 나옵니다. 매매거래정지 예고, 투자경고·투자위험 지정예고, 재지정, 단기과열 지정예고·연장마다 오늘 종가가 얼마 이상이면 다음 단계로 넘어가는지와 지금 가격에서 몇 % 남았는지 보여줍니다.",
+   "텔레그램에서 종목명을 보냈을 때의 답에도 같은 기준가격이 나옵니다.",
+   "투자경고가 해제된 당일에는 재지정을 예측하지 않습니다. 거래소도 다음 거래일부터 판단합니다."
   ]
  },
  "files": {
-  "app.py": "ffb1ac23f94ff7b99651ebdeefd58eade4c748356d63901a98e7500abcca26b6",
+  "app.py": "93f09f64d8b2241d9210e4694bac82336386c6df70d3491ba8d04eed2a8855e7",
   "capital.py": "3e3e96dffba4f9bbde2dade245c39188c3b130c8461d99fd35bdadf351a3f8bc",
   "dart.py": "2eb41be90f2a2fc86ed511dc3e56f9d1b06b06a61a37ceba91402b03f9ec4192",
   "owner.py": "0162563bb10f689851dd3d41a6ecd95b3bcf036d14e2f920e71dd5fe5834f66b",
   "plan.py": "1811ad79ca94caeea9f651c9158671d07973d435c4ceff7ef6bc1e9fd1a24190",
   "data.py": "8957634f4a7f6e0c29de9cc15d3e051ad6b42f0bfcaf45fc30ac009c8b68bb3c",
-  "engine.py": "869f4b42c0e94b1e2842090f71bc1b6010d2befa4b28bcaf535c3de6d70edff5",
+  "engine.py": "0926107b0f58bdfd3b2c92adb7e354e1a81924ac1d9ac88467fa1d15cf93b6cd",
   "rules.py": "f037ced419bd58ce222361c6b61cacf10dc10e0be6e2cb0e0b14b4488f7f01da",
   "update.py": "d9811cc5de2b9ccecb825ccd8644793b103d3e5c68ab908b98e5cf4da5c570df",
   "run.py": "0ddb9f2b6179b6783ae01f6155156da8d429f0ab1bff32c3fd82bce0b6d4bed4",
-  "screen.html": "a54addfec624f19975f18a0da984d7d1395293bb319d61a4a75d6698ffe246bf",
-  "사용법.txt": "74238b79ff3fb5b647f3426d7ecaa4fa984a30989407c78086d3e4de38bfb005"
+  "screen.html": "cee5cf1ecdf3caa369c5fd0e56eeefc4ced5273a6a29eec5384dd5fee37bd278",
+  "사용법.txt": "72b48fe513bdbe5153e5da101c5a1d7efe3286abe9d8d46a02c7303309c2c26f"
  }
 }

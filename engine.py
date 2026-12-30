@@ -68,7 +68,7 @@ class Engine:
         if rel and not s["warn"]:
             r = max(rel)
             st = [a for a, b in E["warn"] if a < r]
-            if st:
+            if st and r != self.day:            # 재지정은 해제 다음 거래일부터 판단한다
                 s["release"] = (self.prev_close(q, max(st)), self.prev_close(q, r))
         # 단기과열
         nxt = {self.cal[i]: self.cal[i + 1] for i in range(len(self.cal) - 1)}
@@ -79,38 +79,87 @@ class Engine:
             s["gap"] = self._gapstate(c, q, g)
         return s
 
+    # -- 이미 지정된 상태에서 다음 단계로 넘어가는 종가
+    def levels(self, c, info, live, ixnow):
+        """{단계: [기준가 문장]}. 오늘 종가로 판단하는 것만"""
+        q, s, out = self.Q.get(c), self.state.get(c), {}
+        if not q or not s or len(q.c) < 3 or info["stop"]:
+            return out
+        px, base, top = info["px"], info["base"], c in self.top
+        idx = [x for _, x in self.idx[q.market]] + [ixnow[q.market]]
+        def add(key, rs, then):
+            for r in rs:
+                if not r["target"]:
+                    continue
+                t = r["target"]
+                far = "지금 가격이 기준 이상" if px >= t else "%+.1f%%, 오늘 상한가로도 닿지 않음" % ((t / px - 1) * 100) if t > base * 1.3 else "%+.1f%%" % ((t / px - 1) * 100)
+                out.setdefault(key, []).append("기준가 %s원 (%s): 오늘 종가가 이 가격 이상이면 %s%s" % (
+                    format(t, ","), far, then, "" if r["sure"] else ". 거래소만 아는 계좌 요건 등도 채워야 함"))
+        if s["risk"]:
+            n = len(q.d) - bisect.bisect_left(q.d, s["risk"])
+            add("halt", K.risk_halt(q, px, self.prev_close(q, s["risk"]), n, 0), "다음 거래일 하루 매매정지")
+        elif s["warn"]:
+            n = len(q.d) - bisect.bisect_left(q.d, s["warn"]) + 1
+            done = any(s["warn"] <= x <= self.day for x in s["halt"])
+            add("halt", [r for r in K.warn_halt(q, px, self.prev_close(q, s["warn"]), n, done, 0) if r["kind"] == "매매정지"], "다음 거래일 하루 매매정지")
+            add("risknotice", [r for r in K.risk_notice(q, px, n, 0) if r["target"] <= base * 1.3], "투자위험 지정예고")
+            add("risk", K.warn_designate(q, px, self._risk_types(q, s["warn"]), idx, top, 0, risk=True), "투자위험 지정")
+        else:
+            if s["types"]:
+                add("warn", K.warn_designate(q, px, s["types"], idx, top, 0), "투자경고 지정")
+            if s["release"] and not top:
+                add("again", K.warn_redesignate(q, px, *s["release"], 0), "투자경고 재지정")
+            if s["oh"][0] == "예고":
+                h, l, v = live or (max(px, base), min(px, base), info["vol"])
+                rs = K.overheat(q, px, h, l, v, "예고", s["oh"][1], top, 0)
+                add("oh", rs, "단기과열 지정" + "".join(" (%s)" % ", ".join(r["need"]) for r in rs if r["need"]))
+            oh = self.E.get(c, NONE)["oh"]
+            if s["oh"][0] == "지정" and s["oh"][1] and oh.get(max(oh, default="")) != "연장":       # 연장은 한 번만
+                if s["oh"][2] == 0:
+                    add("ohx", K.overheat_extend(px, s["oh"][1], 0), "3거래일 연장")
+                else:
+                    out["ohx"] = ["기준가 %s원: 지정 마지막 날 종가가 이 가격 이상이면 3거래일 연장" % format(K.up_tick(s["oh"][1] * 1.2), ",")]
+            k = self.common(c)
+            if s["gap"] in ("예고", "종료일") and k:
+                add("gap", K.overheat_gap(px, info["_L"][k]["px"], s["gap"], 0), "단기과열 지정" if s["gap"] == "예고" else "3거래일 연장")
+        if (s["warn"] or s["risk"]) and "halt" not in out:      # 이미 한 번 정지됐거나, 지정 첫날이거나, 연속 상승이 아닐 때
+            out["halt"] = ["매매정지 기준: 오늘 종가로는 걸리지 않음"]
+        return out
+
     # -- 이미 지정된 상태 (예측이 아니라 거래소가 공시한 것만)
-    def designated(self, c, stop, alert):
-        """[[상태, 설명]]. 공시와 시장경보 표시를 둘 다 못 받았으면 None. alert: D.alert() 결과, 못 받았으면 None"""
-        E, s, r = self.E.get(c), self.state.get(c), []
+    def designated(self, c, stop, alert, lv=None):
+        """[[상태, 설명, 기준가 문장들]]. lv: levels() 결과. 공시와 시장경보 표시를 둘 다 못 받았으면 None. alert: D.alert() 결과, 못 받았으면 None"""
+        E, s, r, lv = self.E.get(c), self.state.get(c), [], lv or {}
+        g = lambda *k: [t for x in k for t in lv.get(x, [])]
         md = lambda d: "%d/%d" % (int(d[4:6]), int(d[6:]))
         left = lambda n: "오늘까지" if n <= 0 else "오늘 빼고 %d거래일 남음" % n
         if stop:
-            r.append(["거래정지 중", ""])
+            r.append(["거래정지 중", "", []])
         if E is None or not s:
             if alert is None:
                 return r or None
-            return r + ([[alert + " 종목", ""]] if alert else [])
+            return r + ([[alert + " 종목", "", []]] if alert else [])
         recent = lambda k: max([d for d in E.get(k, ()) if d <= self.day and self.ago(d) <= 9], default="")
         level = alert if alert in ("투자경고", "투자위험") else "" if alert is not None else "투자위험" if s["risk"] else "투자경고" if s["warn"] else ""
         since = s["risk"] if level == "투자위험" else s["warn"]
+        halt, wild = self.day in E["haltnotice"], level == "투자경고" and recent("risknotice") and recent("risknotice") >= (since or "")
         if level:
-            r.append([level + " 종목", md(since) + "부터" if since else ""])
+            r.append([level + " 종목", md(since) + "부터" if since else "", g(*([] if halt else ["halt"]) + ([] if level == "투자위험" or wild else ["risknotice"]))])
         why = E["why"].get(self.day)
         if why or alert == "투자주의":
-            r.append(["투자주의 종목", "오늘 하루" + (": " + ", ".join(dict.fromkeys(why)) if why else "")])
-        if level == "투자경고" and recent("risknotice") >= (since or "") and recent("risknotice"):
-            r.append(["투자위험 지정예고", md(recent("risknotice"))])
+            r.append(["투자주의 종목", "오늘 하루" + (": " + ", ".join(dict.fromkeys(why)) if why else ""), []])
+        if wild:
+            r.append(["투자위험 지정예고", md(recent("risknotice")), g("risk")])
         if not level and recent("notice"):
-            r.append(["투자경고 지정예고", "%s 예고, %s" % (md(recent("notice")), left(9 - self.ago(recent("notice"))))])
+            r.append(["투자경고 지정예고", "%s 예고, %s" % (md(recent("notice")), left(9 - self.ago(recent("notice")))), g("warn")])
         if not level and recent("release"):
-            r.append(["투자경고 해제", md(recent("release")) + ", 다시 오르면 재지정될 수 있음"])
-        if self.day in E["haltnotice"]:
-            r.append(["매매거래정지 예고", "오늘 종가가 기준을 넘으면 다음 거래일 하루 정지"])
+            r.append(["투자경고 해제", md(recent("release")) + (", 내일부터 다시 오르면 재지정될 수 있음" if recent("release") == self.day else ", 다시 오르면 재지정될 수 있음"), g("again")])
+        if halt:
+            r.append(["매매거래정지 예고", "" if g("halt") else "오늘 종가가 기준을 넘으면 다음 거래일 하루 정지", g("halt")])
         if s["oh"][0] in ("예고", "지정") and not level:
-            r.append(["단기과열 지정예고" if s["oh"][0] == "예고" else "단기과열 지정 중", left(s["oh"][2])])
+            r.append(["단기과열 지정예고" if s["oh"][0] == "예고" else "단기과열 지정 중", left(s["oh"][2]), g("oh", "ohx")])
         if s["gap"] in ("예고", "지정", "종료일"):
-            r.append(["단기과열 지정예고" if s["gap"] == "예고" else "단기과열 지정 중", "우선주 가격 괴리율"])
+            r.append(["단기과열 지정예고" if s["gap"] == "예고" else "단기과열 지정 중", "우선주 가격 괴리율", g("gap")])
         return r
 
     def common(self, c):

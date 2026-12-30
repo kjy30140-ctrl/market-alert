@@ -27,7 +27,7 @@ thead th{border-top:0;color:var(--sub);font-weight:400;font-size:13px;white-spac
 .up{color:var(--up)}.dn{color:var(--dn)}.sub{color:var(--sub);font-size:13px}.empty{padding:22px;color:var(--sub);text-align:center}
 form p{margin:8px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}form .f{width:130px;color:var(--sub)}
 details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:10px}summary{cursor:pointer;font-weight:700}
-.st{padding:2px 0}.now{margin:10px 0}
+.st{padding:2px 0}.gl{font-size:13px;margin:3px 0 2px;white-space:normal;max-width:460px}.now{margin:10px 0}
 #news{margin:0 0 12px}#news ul{margin:6px 0 0;padding-left:20px}
 .tgl{display:grid;gap:6px;margin:0 0 10px 24px}.tgl small{color:var(--sub)}.tgl label:has(input:disabled){opacity:.5}
 select{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
@@ -97,7 +97,7 @@ async function themeEdit(x,box,btn){edit=true;const f=el("form","tf"),i=el("inpu
  for(const b of document.querySelectorAll(".te"))b.hidden=true;f.append(i,ok,au,no);box.append(f);i.focus();
  fetch("/api/themes").then(r=>r.json()).then(L=>$("tl").replaceChildren(...L.map(t=>new Option(t))))}
 function nowTags(box,now){if(!now){box.append(el("span","sub","거래소 공시를 받지 못했습니다"));return}
- if(!now.length)box.append(el("span","sub","없음"));for(const[n,t]of now){const d=el("div","st");d.append(el("span","tag s1",n));if(t)d.append(el("span","sub"," "+t));box.append(d)}}
+ if(!now.length)box.append(el("span","sub","없음"));for(const[n,t,L]of now){const d=el("div","st");d.append(el("span","tag s1",n));if(t)d.append(el("span","sub"," "+t));for(const g of L||[]){const p=el("div","gl"),i=g.indexOf(":");p.append(el("b","",g.slice(0,i)),g.slice(i));d.append(p)}box.append(d)}}
 function draw(){if(ver===null)ver=S.ver;else if(ver!==S.ver&&S.upd){location.reload();return}
  if(!S.upd||S.upd.stale){$("msg").replaceChildren(el("div","warn","파일은 새 버전인데 예전 버전이 아직 켜져 있습니다. 검은 창이 있으면 닫고, 없으면 '프로그램 끄기'를 누른 뒤 실행.bat 을 다시 켜세요."));return}
  $("vr").textContent="버전 "+S.ver+(S.upd.auto?" · "+(S.upd.msg||"새 버전은 자동으로 적용됩니다"):"");$("up").hidden=!S.upd.auto;

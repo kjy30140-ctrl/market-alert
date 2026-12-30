@@ -222,7 +222,7 @@ class Bot(threading.Thread):
         if x["now"] is None:
             out.append("이미 지정된 상태: 거래소 공시를 받지 못해 확인하지 못했습니다")
         else:
-            out.append("이미 지정된 상태: " + (", ".join(n + (" (%s)" % t if t else "") for n, t in x["now"]) or "없음"))
+            out.append("이미 지정된 상태:" + ("".join("\n· " + n + (" (%s)" % t if t else "") + "".join("\n  " + g for g in L) for n, t, L in x["now"]) or " 없음"))
         out.append("오늘 종가 기준 예측:")
         hi = [r for r in x["rows"] if r["status"] in (K.HIT, K.HIGH)]
         lo = [r for r in x["rows"] if r not in hi]
@@ -300,7 +300,8 @@ class Monitor(threading.Thread):
                 self.alerts[k] = D.alert(c)
             except Exception:
                 pass                            # 다음 번에 다시 받는다
-        return eng.designated(c, self.L[c]["stop"], self.alerts.get(k))
+        i = self.L[c]
+        return eng.designated(c, i["stop"], self.alerts.get(k), eng.levels(c, dict(i, _L=self.L), self.live.get(c), self.ix) if self.ix else None)
 
     def detail(self, eng, c):
         """한 종목의 정밀 종가와 거래소 공시"""
@@ -391,11 +392,11 @@ class Monitor(threading.Thread):
                 elif c not in eng.E:            # 공시를 못 받았던 종목은 다시 시도
                     eng.refine(*self.detail(eng, c))
         self.alerts = {k: v for k, v in list(self.alerts.items()) if k[0] == day}
-        self.now = dict(self.pool.map(lambda c: (c, self.designated(eng, c)), [c for c in w if c in self.L]))
         after = D.now().strftime("%Y%m%d%H:%M") >= day + "15:59"
         for c, v in self.pool.map(one, [] if after else [c for c in eng.watch(self.L) if not only or c in w]):
             if v:
                 self.live[c] = v
+        self.now = dict(self.pool.map(lambda c: (c, self.designated(eng, c)), [c for c in w if c in self.L]))
         rows = []
         for c in [c for c in w if c in self.L] if only else list(eng.state):
             i = self.L[c]
